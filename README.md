@@ -61,6 +61,7 @@ environment variable or CLI flag. The whole file is rendered into the node's mac
 machine config example.
 
 ```yaml
+interface_prefix: mesh-                # the links' interfaces; required
 interfaces:
   - name: mesh-a1b2c3d4
     listen_port: 51820

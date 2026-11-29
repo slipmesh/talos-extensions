@@ -147,7 +147,7 @@ mod tests {
     fn what_the_generator_writes_for_each_daemon_reads_back_the_same() {
         let awg = AwgDaemonConfig {
             mesh: sliplib_yaml::from_str(
-                "interfaces:\n  - {name: mesh-a, listen_port: 51820, addresses: [\"fe80::1/64\"], \
+                "interface_prefix: mesh-\ninterfaces:\n  - {name: mesh-a, listen_port: 51820, addresses: [\"fe80::1/64\"], \
                  private_key: \"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=\"}\n",
             )
             .unwrap(),
@@ -165,7 +165,8 @@ mod tests {
 
     #[test]
     fn a_config_without_a_metrics_section_parses_and_validates() {
-        let cfg = AwgDaemonConfig::read(file("interfaces: []").path()).unwrap();
+        let cfg =
+            AwgDaemonConfig::read(file("interface_prefix: mesh-\ninterfaces: []").path()).unwrap();
         assert_eq!(cfg.metrics, None);
         cfg.validate().unwrap();
     }
@@ -183,7 +184,7 @@ mod tests {
             )
         };
         let unnamed = awg(
-            "interfaces:\n  - {name: \"\", listen_port: 51820, addresses: [], \
+            "interface_prefix: mesh-\ninterfaces:\n  - {name: \"\", listen_port: 51820, addresses: [], \
                            private_key: \"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=\"}\n",
         );
         assert!(
@@ -204,7 +205,9 @@ mod tests {
 
         let wildcard = "metrics:\n  listen: 0.0.0.0:9324\n";
         for err in [
-            awg(&format!("interfaces: []\n{wildcard}")),
+            awg(&format!(
+                "interface_prefix: mesh-\ninterfaces: []\n{wildcard}"
+            )),
             router(&format!("{ROUTER}{wildcard}")),
         ] {
             assert!(

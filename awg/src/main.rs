@@ -238,7 +238,10 @@ mod tests {
         let listen = free.local_addr().unwrap();
         drop(free);
         let (_tx, rx) = watch::channel(ReconcileSnapshot::default());
-        let cfg = Arc::new(config::AwgConfig { interfaces: vec![] });
+        let cfg = Arc::new(config::AwgConfig {
+            interface_prefix: "mesh-".to_owned().try_into().unwrap(),
+            interfaces: vec![],
+        });
         spawn_metrics(Some(&MetricsConfig { listen }), &cfg, rx);
         for _ in 0..200 {
             if let Ok(mut stream) = tokio::net::TcpStream::connect(listen).await {
