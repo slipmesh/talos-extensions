@@ -12,10 +12,10 @@ repository = "https://github.com/slipmesh/talos-extensions"
 publish = false
 
 [workspace.dependencies]
+common = { path = "common" }
 # default-features = false: the netlink-backed halves are opt-in, so `taloscfg`, which needs the
 # config types and the template checks, builds off Linux. `router` and `nftables` turn them on
 # through their `runtime` feature.
-common = { path = "common" }
 router = { path = "router", default-features = false }
 nftables = { path = "nftables", default-features = false }
 

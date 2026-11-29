@@ -57,7 +57,10 @@ async fn run() -> Result<()> {
 
     let mut failed = Vec::new();
     for iface in &cfg.interfaces {
-        if let Err(e) = interface::ensure_interface(&rt, &mut awg, iface).await {
+        if let Err(e) = interface::ensure_interface(&rt, &mut awg, iface)
+            .await
+            .map_err(anyhow::Error::from)
+        {
             tracing::error!(
                 iface = iface.name,
                 error = %format_args!("{e:#}"),
