@@ -3,6 +3,8 @@
 exclude_globs = ["common/src/netlink/**"]
 exclude_re = [
     "ensure_interface",
+    # The netlink calls over `stale`, which its test pins.
+    "awg/src/gc.rs:.*replace gc ",
     # One `get_device` call over the fold `awg/src/dump.rs` tests.
     "replace current_peers ",
     "replace dump_peers ",
