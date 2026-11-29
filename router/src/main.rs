@@ -2,8 +2,8 @@ use router::{bird, bird_conf, bird_process, exporter, resolver};
 
 use anyhow::{Context, Result};
 use common::daemon::{MetricsConfig, ROUTER_CONFIG_PATH, RouterDaemonConfig};
-use common::netlink::rt::RtClient;
 use sliplib_config::router as config;
+use sliplib_net::route::RtClient;
 use sliplib_runtime::Shutdown;
 use std::path::Path;
 use std::sync::Arc;

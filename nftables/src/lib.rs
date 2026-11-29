@@ -4,5 +4,7 @@
 //! binary entry point over this same module tree, not a separate copy.
 
 pub mod follow;
+/// Runs `nft`, which only the daemon does.
+#[cfg(feature = "runtime")]
 pub mod ruleset;
 pub mod template;

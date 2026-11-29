@@ -10,9 +10,9 @@
 //! `sliplib_config::router`'s shape.
 
 use anyhow::Result;
-use common::netlink::rt::RtClient;
 use sliplib_config::router::ROUTER_LOOPBACK;
 use sliplib_net::Ipv6Net;
+use sliplib_net::route::RtClient;
 use std::collections::HashSet;
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
 use std::path::Path;
@@ -111,9 +111,8 @@ pub async fn force_reconfigure() -> Result<()> {
 /// for free from the kernel's own EUI-64 autoconfiguration, but passing only the global /128 in
 /// `ensure_addresses`'s desired set would delete that autoconfigured address on the very next
 /// reconcile pass as "stale" (every address of a given family not in the desired set gets
-/// removed) - deriving one explicitly here, the same way `awg::interface::ensure_interface` does
-/// for its own interfaces, keeps a link-local present across every reconcile instead of depending
-/// on the kernel to generate and then keep one.
+/// removed) - deriving one explicitly here keeps a link-local present across every reconcile
+/// instead of depending on the kernel to generate and then keep one.
 ///
 /// Deliberately does **not** attempt to write `net.ipv6.conf.router-lo.keep_addr_on_down` itself:
 /// an extension-service container may not write `/proc/sys` on a real node, as `ext-awg` found

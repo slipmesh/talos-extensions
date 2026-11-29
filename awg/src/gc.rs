@@ -2,7 +2,7 @@
 //! interface of another prefix belongs to someone else on the node and stays.
 
 use anyhow::Result;
-use common::netlink::rt::RtClient;
+use sliplib_net::route::RtClient;
 use std::collections::HashSet;
 
 pub async fn gc(rt: &RtClient, prefix: &str, desired_names: &HashSet<&str>) -> Result<()> {

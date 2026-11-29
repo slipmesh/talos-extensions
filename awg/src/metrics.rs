@@ -10,15 +10,15 @@
 //! a `Registry` is built fresh each time, so a peer removed from the config is simply never
 //! registered again.
 
-use crate::handshake::{PeerStats, ReconcileSnapshot, dump_peers, now_unix};
 use anyhow::{Context, Result};
-use common::netlink::awg::AwgClient;
 use prometheus_client::encoding::EncodeLabelSet;
 use prometheus_client::encoding::text::encode;
 use prometheus_client::metrics::counter::Counter;
 use prometheus_client::metrics::family::Family;
 use prometheus_client::metrics::gauge::Gauge;
 use prometheus_client::registry::Registry;
+use sliplib_awg::genl::AwgClient;
+use sliplib_awg::handshake::{PeerStats, ReconcileSnapshot, dump_peers, now_unix};
 use sliplib_config::awg::AwgConfig;
 use sliplib_runtime::metrics::{OPENMETRICS, Page, Rendering};
 use std::collections::{BTreeMap, HashMap};
@@ -221,7 +221,7 @@ pub fn render(
 
 /// Dumps every configured interface for one scrape.
 ///
-/// Holds the task's own `AwgClient` - `get_device` takes `&mut self`, so scrapes serialize on it,
+/// Holds the task's own `AwgClient` - `dump_peers` takes it `&mut`, so scrapes serialize on it,
 /// which is deliberate: one diagnostic connection, never the routing loop's. A dump that times out
 /// drops the client so the next scrape reconnects, rather than inheriting a session that may never
 /// answer again. A failure on one interface is recorded as that interface's own, never as a failed

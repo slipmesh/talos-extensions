@@ -1,11 +1,13 @@
-use awg::handshake::ReconcileSnapshot;
-use awg::{gc, handshake, interface, metrics};
+use awg::{gc, metrics};
+use common::ROUTE_PROTOCOL_ID;
 use common::daemon::{AWG_CONFIG_PATH, AwgDaemonConfig, MetricsConfig};
+use sliplib_awg::genl::AwgClient;
+use sliplib_awg::handshake::{self, ReconcileSnapshot};
+use sliplib_awg::interface;
 use sliplib_config::awg as config;
+use sliplib_net::route::RtClient;
 
 use anyhow::{Context, Result};
-use common::netlink::awg::AwgClient;
-use common::netlink::rt::RtClient;
 use std::collections::HashSet;
 use std::path::Path;
 use std::sync::Arc;
@@ -53,7 +55,10 @@ async fn run() -> Result<()> {
 
     let mut failed = Vec::new();
     for iface in &cfg.interfaces {
-        if let Err(e) = interface::ensure_interface(&rt, &mut awg, iface).await {
+        if let Err(e) = interface::ensure_interface(&rt, &mut awg, iface)
+            .await
+            .map_err(anyhow::Error::from)
+        {
             tracing::error!(
                 iface = iface.name,
                 error = %format_args!("{e:#}"),
@@ -82,9 +87,7 @@ async fn run() -> Result<()> {
         tracked_interfaces = tracked.len(),
         "startup converged, entering handshake/route tracking loop"
     );
-    let routes =
-        sliplib_net::route::RtClient::connect().context("failed to open rtnetlink socket")?;
-    handshake::run(routes, awg, tracked, verdict_tx).await;
+    handshake::run(rt, awg, tracked, ROUTE_PROTOCOL_ID, verdict_tx).await;
 }
 
 /// Starts the metrics endpoint, if this node is configured for one. A task of its own with its own
@@ -144,7 +147,7 @@ async fn log_handshake_summary(awg: &mut AwgClient, cfg: &config::AwgConfig) {
 /// for every interface named in the config.
 ///
 /// Every interface from `cfg` is included here, even ones with an empty `peers` map (no peer
-/// currently has an explicit `allowed_ips`) - `reconcile_pass`/`run` in `handshake.rs` treat "no
+/// currently has an explicit `allowed_ips`) - `sliplib_awg::handshake::run` treats "no
 /// entries stayed fresh this pass" and "there were never any tracked peers" identically, removing
 /// every previously-installed `ROUTE_PROTOCOL_ID` route for the interface either way. Skipping an
 /// empty-peers interface here used to drop it from `tracked` entirely, which meant a route
