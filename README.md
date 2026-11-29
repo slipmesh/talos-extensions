@@ -59,13 +59,13 @@ interfaces:
       - public_key: "...peer's base64 public key..."
         endpoint: "192.0.2.7:51820"
         # no allowed_ips -> full-tunnel, untracked
-  - name: rw-north
-    listen_port: 51900
-    addresses: ["203.0.113.1/27", "3fff:99::1/64"]
-    private_key: "...base64, same value on every node that should share this identity..."
+  - name: mesh-e5f6a7b8
+    listen_port: 51821
+    addresses: ["fe80::a1b2:c3d4/64"]
+    private_key: "...base64, this node's own..."
     peers:
-      - public_key: "...client's base64 public key..."
-        allowed_ips: ["203.0.113.5/32"] # tracked: handshake polled, route installed while fresh
+      - public_key: "...peer's base64 public key..."
+        # no endpoint -> waited for, not dialed
     obfuscation:
       jc: 4
       jmin: 40
@@ -133,13 +133,12 @@ up without the two switches instead of not at all. Older than 3.0 the module tak
 the six values and the magic headers go out in the form of 3.0, so `awg` needs AmneziaWG 3.0 or
 later, and 3.1 for the two switches.
 
-### Ownership: the whole `amneziawg` netlink kind, no naming convention
+### Ownership: the `amneziawg` interfaces of the links' prefix
 
-`awg` treats itself as the sole owner of every interface on the host whose netlink link-kind
-(`IFLA_INFO_KIND`, what `ip -d link show` reports as `type amneziawg`) is `amneziawg` - not just
-ones matching some name prefix. On every start, anything of that kind not named in the current
-config gets deleted (`gc.rs`). This is safe *because* nothing else on a node is expected to ever
-create an `amneziawg`-kind interface - if that assumption is ever wrong, GC will delete it.
+On every start, `awg` deletes each interface whose netlink link-kind (`IFLA_INFO_KIND`, what
+`ip -d link show` reports as `type amneziawg`) is `amneziawg`, whose name starts with the config's
+`interface_prefix`, and which the config does not name (`gc.rs`). An `amneziawg` interface of
+another prefix is someone else's on the node, and `awg` leaves it alone.
 
 Routes this daemon installs are tagged with a dedicated `RouteProtocol` value
 (`common::ROUTE_PROTOCOL_ID`, see its doc comment) - the same mechanism BIRD/other routing daemons use
