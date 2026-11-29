@@ -10,9 +10,9 @@
 //! `sliplib_config::router`'s shape.
 
 use anyhow::Result;
-use common::netlink::rt::RtClient;
 use sliplib_config::router::ROUTER_LOOPBACK;
 use sliplib_net::Ipv6Net;
+use sliplib_net::route::RtClient;
 use std::collections::HashSet;
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
 use std::path::Path;

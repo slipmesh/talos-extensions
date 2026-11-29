@@ -14,8 +14,8 @@ publish = false
 [workspace.dependencies]
 # default-features = false: the netlink-backed halves are opt-in, so `taloscfg`, which needs the
 # config types and the template checks, builds off Linux. `router` and `nftables` turn them on
-# through their `runtime` feature, `awg` through its `common` line.
-common = { path = "common", default-features = false }
+# through their `runtime` feature.
+common = { path = "common" }
 router = { path = "router", default-features = false }
 nftables = { path = "nftables", default-features = false }
 
@@ -26,13 +26,14 @@ clap = { version = "4.6.10", features = ["derive"] }
 minijinja = { version = "3.1.0", default-features = false, features = ["builtins", "serde"] }
 base64 = "0.23.1"
 # Ours, from a release tag: sliplib is not published to crates.io.
-sliplib-config = { git = "https://github.com/slipmesh/sliplib", tag = "v0.29.0" }
-sliplib-fs = { git = "https://github.com/slipmesh/sliplib", tag = "v0.29.0" }
-sliplib-mesh = { git = "https://github.com/slipmesh/sliplib", tag = "v0.29.0" }
-sliplib-net = { git = "https://github.com/slipmesh/sliplib", tag = "v0.29.0" }
-sliplib-runtime = { git = "https://github.com/slipmesh/sliplib", tag = "v0.29.0" }
-sliplib-secrets = { git = "https://github.com/slipmesh/sliplib", tag = "v0.29.0" }
-sliplib-yaml = { git = "https://github.com/slipmesh/sliplib", tag = "v0.29.0" }
+sliplib-awg = { git = "https://github.com/slipmesh/sliplib", tag = "v0.30.0" }
+sliplib-config = { git = "https://github.com/slipmesh/sliplib", tag = "v0.30.0" }
+sliplib-fs = { git = "https://github.com/slipmesh/sliplib", tag = "v0.30.0" }
+sliplib-mesh = { git = "https://github.com/slipmesh/sliplib", tag = "v0.30.0" }
+sliplib-net = { git = "https://github.com/slipmesh/sliplib", tag = "v0.30.0" }
+sliplib-runtime = { git = "https://github.com/slipmesh/sliplib", tag = "v0.30.0" }
+sliplib-secrets = { git = "https://github.com/slipmesh/sliplib", tag = "v0.30.0" }
+sliplib-yaml = { git = "https://github.com/slipmesh/sliplib", tag = "v0.30.0" }
 futures = "0.3.34"
 reqwest = { version = "0.13.5", default-features = false, features = ["rustls", "json"] }
 serde = { version = "1.0.229", features = ["derive"] }
@@ -49,23 +50,6 @@ tracing = "0.1.44"
 # `_total` handling and family grouping, which is precisely what a hand-written encoder gets wrong.
 prometheus-client = "0.26.0"
 
-genetlink = "0.3.1"
-# Ours, from a release tag: the amneziawg kernel module speaks genl family version 3, which carries
-# WGDEVICE_A_H1..H4 as packed u64 ranges. It is built on netlink-packet-wireguard, so it follows the
-# netlink-packet-* majors below.
-netlink-packet-amneziawg = { git = "https://github.com/slipmesh/netlink-packet-amneziawg", tag = "v0.2.0" }
-# These four move as one unit, and the amneziawg crate above is the fifth: its types implement
-# `GenlFamily`/`Nla`/`Emitable` from *these* major versions, so a mismatch anywhere here stops the
-# awg module compiling. It is also the only crate that speaks AmneziaWG's genl family
-# ("amneziawg", version 3 - not mainline WireGuard's "wireguard", version 1), so it is what the
-# other four have to agree with, in either direction.
-netlink-packet-core = "0.9.0"
-netlink-packet-generic = "0.5.0"
-rtnetlink = "0.24.0"
 # `kill(2)`, for passing SIGTERM on to `bird`: tokio can only SIGKILL a child. Already in the lock graph
 # with `signal` on, via rtnetlink.
 nix = { version = "0.32.0", default-features = false, features = ["signal"] }
-# Deliberately no direct `netlink-packet-route` dependency: rtnetlink re-exports its own pinned
-# version as `rtnetlink::packet_route`, and importing route/link types through that path (not a
-# separate top-level `netlink_packet_route` dependency) avoids two possibly-mismatched copies of
-# the same types ending up in the dependency graph.

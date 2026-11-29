@@ -14,12 +14,11 @@ path = "src/main.rs"
 
 [dependencies]
 anyhow.workspace = true
-common = { workspace = true, features = ["netlink"] }
-netlink-packet-amneziawg.workspace = true
+common.workspace = true
 prometheus-client.workspace = true
+sliplib-awg.workspace = true
 sliplib-config.workspace = true
 sliplib-net = { workspace = true, features = ["netlink"] }
-sliplib-secrets.workspace = true
 tokio = { workspace = true, features = ["io-util", "macros", "net", "rt-multi-thread", "signal", "sync", "time"] }
 tracing.workspace = true
 sliplib-runtime = { workspace = true, features = ["metrics"] }

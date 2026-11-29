@@ -98,12 +98,11 @@ version = "1.15.0-beta.0+sm.7"
 dependencies = [
  "anyhow",
  "common",
- "netlink-packet-amneziawg",
  "prometheus-client",
+ "sliplib-awg",
  "sliplib-config",
  "sliplib-net",
  "sliplib-runtime",
- "sliplib-secrets",
  "tokio",
  "tracing",
 ]
@@ -305,17 +304,9 @@ name = "common"
 version = "1.15.0-beta.0+sm.7"
 dependencies = [
  "anyhow",
- "futures",
- "genetlink",
  "minijinja",
- "netlink-packet-amneziawg",
- "netlink-packet-core",
- "netlink-packet-generic",
- "rtnetlink",
  "serde",
  "sliplib-config",
- "sliplib-net",
- "sliplib-secrets",
  "sliplib-yaml",
  "tempfile",
  "thiserror",
@@ -844,9 +835,9 @@ dependencies = [
 
 [[package]]
 name = "ipnet"
-version = "2.12.2"
+version = "2.12.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "791930b43c0d5973160d90a8f3894509f2b273430f5c5c73b668636d0287c5c0"
+checksum = "007d6e6b91097094791302ccc6cd0588e0700ddac5c6829035bcd71eff4dc433"
 
 [[package]]
 name = "is_terminal_polyfill"
@@ -1124,7 +1115,6 @@ dependencies = [
  "anyhow",
  "common",
  "futures",
- "nix 0.32.0",
  "serde",
  "sliplib-net",
  "sliplib-runtime",
@@ -1771,9 +1761,27 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "0c790de23124f9ab44544d7ac05d60440adc586479ce501c1d6d7da3cd8c9cf5"
 
 [[package]]
+name = "sliplib-awg"
+version = "0.30.0"
+source = "git+https://github.com/slipmesh/sliplib?tag=v0.30.0#cf9d0f2e92cb1a59f3adbc606cdbed6fe7202826"
+dependencies = [
+ "futures",
+ "genetlink",
+ "netlink-packet-amneziawg",
+ "netlink-packet-core",
+ "netlink-packet-generic",
+ "sliplib-config",
+ "sliplib-net",
+ "sliplib-secrets",
+ "thiserror",
+ "tokio",
+ "tracing",
+]
+
+[[package]]
 name = "sliplib-config"
-version = "0.29.0"
-source = "git+https://github.com/slipmesh/sliplib?tag=v0.29.0#bd94af5a18313e2353c2e974c2b8b2e69de7125b"
+version = "0.30.0"
+source = "git+https://github.com/slipmesh/sliplib?tag=v0.30.0#cf9d0f2e92cb1a59f3adbc606cdbed6fe7202826"
 dependencies = [
  "indexmap",
  "serde",
@@ -1785,8 +1793,8 @@ dependencies = [
 
 [[package]]
 name = "sliplib-fs"
-version = "0.29.0"
-source = "git+https://github.com/slipmesh/sliplib?tag=v0.29.0#bd94af5a18313e2353c2e974c2b8b2e69de7125b"
+version = "0.30.0"
+source = "git+https://github.com/slipmesh/sliplib?tag=v0.30.0#cf9d0f2e92cb1a59f3adbc606cdbed6fe7202826"
 dependencies = [
  "atomic-write-file",
  "thiserror",
@@ -1794,8 +1802,8 @@ dependencies = [
 
 [[package]]
 name = "sliplib-mesh"
-version = "0.29.0"
-source = "git+https://github.com/slipmesh/sliplib?tag=v0.29.0#bd94af5a18313e2353c2e974c2b8b2e69de7125b"
+version = "0.30.0"
+source = "git+https://github.com/slipmesh/sliplib?tag=v0.30.0#cf9d0f2e92cb1a59f3adbc606cdbed6fe7202826"
 dependencies = [
  "sliplib-config",
  "sliplib-net",
@@ -1805,11 +1813,12 @@ dependencies = [
 
 [[package]]
 name = "sliplib-net"
-version = "0.29.0"
-source = "git+https://github.com/slipmesh/sliplib?tag=v0.29.0#bd94af5a18313e2353c2e974c2b8b2e69de7125b"
+version = "0.30.0"
+source = "git+https://github.com/slipmesh/sliplib?tag=v0.30.0#cf9d0f2e92cb1a59f3adbc606cdbed6fe7202826"
 dependencies = [
  "futures",
  "ipnet",
+ "nix 0.32.0",
  "rtnetlink",
  "thiserror",
  "tokio",
@@ -1817,8 +1826,8 @@ dependencies = [
 
 [[package]]
 name = "sliplib-runtime"
-version = "0.29.0"
-source = "git+https://github.com/slipmesh/sliplib?tag=v0.29.0#bd94af5a18313e2353c2e974c2b8b2e69de7125b"
+version = "0.30.0"
+source = "git+https://github.com/slipmesh/sliplib?tag=v0.30.0#cf9d0f2e92cb1a59f3adbc606cdbed6fe7202826"
 dependencies = [
  "anyhow",
  "bytes",
@@ -1836,8 +1845,8 @@ dependencies = [
 
 [[package]]
 name = "sliplib-secrets"
-version = "0.29.0"
-source = "git+https://github.com/slipmesh/sliplib?tag=v0.29.0#bd94af5a18313e2353c2e974c2b8b2e69de7125b"
+version = "0.30.0"
+source = "git+https://github.com/slipmesh/sliplib?tag=v0.30.0#cf9d0f2e92cb1a59f3adbc606cdbed6fe7202826"
 dependencies = [
  "base64",
  "curve25519-dalek",
@@ -1848,8 +1857,8 @@ dependencies = [
 
 [[package]]
 name = "sliplib-yaml"
-version = "0.29.0"
-source = "git+https://github.com/slipmesh/sliplib?tag=v0.29.0#bd94af5a18313e2353c2e974c2b8b2e69de7125b"
+version = "0.30.0"
+source = "git+https://github.com/slipmesh/sliplib?tag=v0.30.0#cf9d0f2e92cb1a59f3adbc606cdbed6fe7202826"
 dependencies = [
  "serde",
  "serde_path_to_error",

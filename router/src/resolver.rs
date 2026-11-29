@@ -168,7 +168,7 @@ async fn collect_source(source: &BypassSourceEntry) -> Result<Vec<(String, Strin
                 .context("dns source requires `hostnames`")?;
             let mut entries = Vec::new();
             for host in hostnames {
-                let addrs = common::dns::lookup((host.as_str(), 0))
+                let addrs = sliplib_net::dns::lookup((host.as_str(), 0))
                     .await
                     .with_context(|| format!("DNS lookup failed for {host}"))?;
                 for addr in addrs {
