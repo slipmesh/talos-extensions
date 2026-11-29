@@ -4,7 +4,7 @@
 //! there's no "someone else's AWG interface" to avoid stepping on.
 
 use anyhow::Result;
-use common::netlink::rt::RtClient;
+use sliplib_net::route::RtClient;
 use std::collections::HashSet;
 
 pub async fn gc(rt: &RtClient, desired_names: &HashSet<&str>) -> Result<()> {

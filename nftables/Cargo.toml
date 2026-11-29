@@ -25,11 +25,11 @@ futures.workspace = true
 serde.workspace = true
 tokio = { workspace = true, features = ["rt-multi-thread", "macros", "time", "process", "io-util", "fs", "sync"] }
 tracing.workspace = true
-sliplib-net = { workspace = true, optional = true, features = ["netlink"] }
+sliplib-net = { workspace = true, optional = true, features = ["netlink", "nft"] }
 sliplib-runtime.workspace = true
 
 [dev-dependencies]
-nix = { workspace = true, features = ["sched"] }
+sliplib-net = { workspace = true, features = ["netlink", "testing"] }
 sliplib-yaml.workspace = true
 tempfile.workspace = true
 tokio = { workspace = true, features = ["test-util"] }
