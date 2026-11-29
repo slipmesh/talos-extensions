@@ -361,6 +361,7 @@ mod tests {
     /// node in the fleet actually has.
     fn config() -> AwgConfig {
         AwgConfig {
+            interface_prefix: "mesh-".to_owned().try_into().unwrap(),
             interfaces: vec![
                 iface("mesh-node-a", vec![peer(MESH_PEER, Some("node-a"), None)]),
                 iface(
