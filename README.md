@@ -59,13 +59,13 @@ interfaces:
       - public_key: "...peer's base64 public key..."
         endpoint: "192.0.2.7:51820"
         # no allowed_ips -> full-tunnel, untracked
-  - name: rw-north
-    listen_port: 51900
-    addresses: ["203.0.113.1/27", "3fff:99::1/64"]
-    private_key: "...base64, same value on every node that should share this identity..."
+  - name: mesh-e5f6a7b8
+    listen_port: 51821
+    addresses: ["fe80::a1b2:c3d4/64"]
+    private_key: "...base64, this node's own..."
     peers:
-      - public_key: "...client's base64 public key..."
-        allowed_ips: ["203.0.113.5/32"] # tracked: handshake polled, route installed while fresh
+      - public_key: "...peer's base64 public key..."
+        # no endpoint -> waited for, not dialed
     obfuscation:
       jc: 4
       jmin: 40
