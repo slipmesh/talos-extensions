@@ -5,6 +5,38 @@ All notable changes to this project will be documented in this file.
 This project adheres to [Keep a Changelog](https://keepachangelog.com/en/1.0.0/)
 and follows [Semantic Versioning](https://semver.org/).
 
+## [1.15.0-beta.0+sm.8] - 2026-11-30
+
+### Breaking changes 💥
+
+- Update sliplib to v0.29.0 (#185)
+- Remove only the amneziawg interfaces of the links' prefix (#186)
+
+### Added ✨
+
+- Put the reference firewall in one table that follows the uplinks (#178)
+- Publish each route class's table (#182)
+- Log protocol tracing turned on at runtime (#183)
+
+### Build system 🛠️
+
+- Take sliplib v0.27.0 for explicit keepalive and obfuscation in the patches (#180)
+- Update non-major (main) (#152)
+
+### Changed 🔧
+
+- Take routes, the metrics server and annotation keys from sliplib v0.28.0 (#181)
+- Read the changes through sliplib (#184)
+- Build the daemons on sliplib v0.30.0's netlink, AmneziaWG and nft (#189)
+
+### Documentation 📚
+
+- Shorten the README (#188)
+
+### Fixed 🐛
+
+- Update curve25519-dalek to 5.1.0 (#187)
+
 ## [1.15.0-beta.0+sm.7] - 2026-11-26
 
 ### Breaking changes 💥
