@@ -94,7 +94,7 @@ dependencies = [
 
 [[package]]
 name = "awg"
-version = "1.15.0-beta.0+sm.7"
+version = "1.15.0-beta.0+sm.8"
 dependencies = [
  "anyhow",
  "common",
@@ -301,7 +301,7 @@ dependencies = [
 
 [[package]]
 name = "common"
-version = "1.15.0-beta.0+sm.7"
+version = "1.15.0-beta.0+sm.8"
 dependencies = [
  "anyhow",
  "minijinja",
@@ -1110,7 +1110,7 @@ dependencies = [
 
 [[package]]
 name = "nftables"
-version = "1.15.0-beta.0+sm.7"
+version = "1.15.0-beta.0+sm.8"
 dependencies = [
  "anyhow",
  "common",
@@ -1434,7 +1434,7 @@ dependencies = [
 
 [[package]]
 name = "router"
-version = "1.15.0-beta.0+sm.7"
+version = "1.15.0-beta.0+sm.8"
 dependencies = [
  "anyhow",
  "common",
@@ -1944,7 +1944,7 @@ dependencies = [
 
 [[package]]
 name = "taloscfg"
-version = "1.15.0-beta.0+sm.7"
+version = "1.15.0-beta.0+sm.8"
 dependencies = [
  "anstream",
  "anstyle",
