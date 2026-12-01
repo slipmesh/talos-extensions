@@ -83,9 +83,8 @@ async fn run() -> Result<()> {
     std::future::pending().await
 }
 
-/// Starts the metrics endpoint, if this node is configured for one. A task of its own with its own
-/// lifecycle: it gets its own `AwgClient` inside `metrics::run` rather than sharing the routing
-/// loop's, so a diagnostic side channel can never wedge or slow the loop it exists to observe.
+/// Starts the metrics endpoint, if this node is configured for one, as a task of its own with its
+/// own `AwgClient` inside `metrics::run`.
 ///
 /// A failure here is logged and dropped rather than returned: the mesh must survive a listener that
 /// could not bind; the scrape failing is itself the signal, which is the whole reason this serves

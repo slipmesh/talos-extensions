@@ -98,7 +98,7 @@ is sent none, whatever it sets.
 and the same `s1`..`s4`, and there is no per-peer switch. The module has no way to take a key off an
 interface, so a key removed from the config stays in force until the interface is created anew, at
 the next boot; until then a config that drops the key and takes any of `s1`..`s4` below 12 is
-refused by the module on every pass. `awg` refuses an interface whose obfuscation the module would
+refused by the module on every start. `awg` refuses an interface whose obfuscation the module would
 refuse (`sliplib_config::Obfuscation::validate`) without touching it, brings up the others, then
 exits and is restarted, so metrics wait until the config is fixed. `taloscfg`
 refuses to render it.

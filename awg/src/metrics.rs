@@ -165,11 +165,11 @@ pub fn render(cfg: &AwgConfig, dumps: &Dumps) -> Result<String> {
 
 /// Dumps every configured interface for one scrape.
 ///
-/// Holds the task's own `AwgClient` - `dump_peers` takes it `&mut`, so scrapes serialize on it,
-/// which is deliberate: one diagnostic connection. A dump that times out
-/// drops the client so the next scrape reconnects, rather than inheriting a session that may never
-/// answer again. A failure on one interface is recorded as that interface's own, never as a failed
-/// scrape: a 500 would make the whole node look dead because one link could not be read.
+/// Holds the task's one `AwgClient`; `dump_peers` takes it `&mut`, so scrapes serialize on it. A
+/// dump that times out drops the client so the next scrape reconnects, rather than inheriting a
+/// session that may never answer again. A failure on one interface is recorded as that interface's
+/// own, never as a failed scrape: a 500 would make the whole node look dead because one link could
+/// not be read.
 async fn collect(client: &Mutex<Option<AwgClient>>, cfg: &AwgConfig) -> Dumps {
     let mut guard = client.lock().await;
     let mut dumps = Dumps::new();
