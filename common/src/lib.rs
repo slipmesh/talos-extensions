@@ -13,6 +13,5 @@ pub mod template;
 /// carrying this exact protocol are treated as "ours" (`sliplib_net::route::RtClient::routes`) - anything
 /// else on the same interface (a routing daemon, a static route) is left alone, and a route this
 /// daemon installed in a *previous* run (before the config change that triggered this restart)
-/// is still recognizable as ours even though no in-memory state survived the restart. It is also
-/// how `router`'s BIRD picks them up: by `krt_source`, the same number read back.
+/// is still recognizable as ours even though no in-memory state survived the restart.
 pub const ROUTE_PROTOCOL_ID: u8 = 200;

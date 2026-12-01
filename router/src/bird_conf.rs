@@ -487,9 +487,12 @@ learn: [203.0.113.128/26]
 
     #[test]
     fn the_kernel_import_takes_the_routes_of_the_roadwarriors_class_by_its_protocol() {
-        let out = reference_with("classes: {roadwarriors: {protocol: 151}}");
+        let out = reference_with("classes: {roadwarriors: {protocol: 153}}");
         assert!(
-            out.contains("        import filter {\n            if krt_source = 151 then accept;\n            reject;\n"),
+            out.contains(
+                "        import filter {\n            \
+                 if krt_source = 153 then accept;\n            reject;\n"
+            ),
             "{out}"
         );
         let out = reference_with("{}");
