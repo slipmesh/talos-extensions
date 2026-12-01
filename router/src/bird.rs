@@ -1,13 +1,11 @@
-//! Writes the BIRD config `bird_conf` renders from the current desired state on every reconcile
-//! pass (whole, not patched incrementally) and reloads it via `birdc configure` - a live reload,
-//! not a restart, so it doesn't flap sessions unaffected by whatever changed. The reference
-//! template runs OSPFv3 over the mesh links (IPv6 link-local neighbors, carrying only IPv6
-//! loopbacks) and an iBGP full mesh over those loopbacks using `multihop` + RFC 8950 (`extended
-//! next hop on`) to carry the IPv4 payload prefixes - BYPASS/ANNOUNCE statics, kernel routes
-//! inside `learn`, the roadwarrior client routes, learned by their protocol number, and the
-//! egress routes the node exits itself - with an IPv6 next-hop, and IPv6 prefixes in an `ipv6`
-//! channel beside it. Still out of scope: eBGP peers. What it renders from is `router.yaml`,
-//! `sliplib_config::router`'s shape.
+//! BIRD at runtime: `router-lo`, the health checks over `birdc`, and the reload that recovers from
+//! what they find. The reference template runs OSPFv3 over the mesh links (IPv6 link-local
+//! neighbors, carrying only IPv6 loopbacks) and an iBGP full mesh over those loopbacks using
+//! `multihop` + RFC 8950 (`extended next hop on`) to carry the IPv4 payload prefixes - ANNOUNCE
+//! statics, kernel routes inside `learn`, the roadwarrior client routes, learned by their protocol
+//! number, and the egress routes the node exits itself - with an IPv6 next-hop, and IPv6 prefixes in
+//! an `ipv6` channel beside it. Still out of scope: eBGP peers. What it renders from is
+//! `router.yaml`, `sliplib_config::router`'s shape.
 
 use anyhow::Result;
 use sliplib_config::router::ROUTER_LOOPBACK;
@@ -24,13 +22,7 @@ pub const BIRD_CONTROL_SOCKET: &str = "/run/bird.ctl";
 /// Name of this daemon's rendered OSPFv3 protocol block - see `render()`.
 const OSPF_PROTOCOL: &str = "mesh6";
 
-async fn run_birdc_configure(control_socket: &Path) -> Result<()> {
-    let reply = crate::birdc::command(control_socket, "configure").await?;
-    anyhow::ensure!(!reply.is_error(), "birdc configure failed: {}", reply.text);
-    Ok(())
-}
-
-async fn birdc_show(command: &str) -> Result<String> {
+async fn birdc(command: &str) -> Result<String> {
     let reply = crate::birdc::command(Path::new(BIRD_CONTROL_SOCKET), command).await?;
     anyhow::ensure!(!reply.is_error(), "birdc {command} failed: {}", reply.text);
     Ok(reply.text)
@@ -47,7 +39,7 @@ fn has_no_listening_socket(show_protocols_output: &str) -> bool {
 
 /// Every interface name BIRD's OSPF instance has actually attached to, per a real
 /// `birdc show ospf interface <proto>`: each configured interface
-/// prints as a `Interface <name> (<network>)` line, in a block that's entirely absent (just the
+/// prints as a `Interface <name> (IID <n>)` line, in a block that's entirely absent (just the
 /// `<proto>:` header) when nothing has been attached yet.
 fn ospf_configured_interfaces(show_ospf_interface_output: &str) -> HashSet<&str> {
     show_ospf_interface_output
@@ -63,41 +55,30 @@ fn ospf_configured_interfaces(show_ospf_interface_output: &str) -> HashSet<&str>
 /// here) has a working OSPF interface attached.
 /// Both are symptoms of the same interface-notification race `force_reconfigure`'s doc comment
 /// describes - a config that already lists an interface/peer doesn't mean BIRD's interface manager
-/// actually caught up to it yet, and a config-diff-gated `reconcile()` alone can never detect or
-/// retry that on its own.
+/// actually caught up to it yet.
 pub async fn protocols_healthy(exact_ospf_ifaces: &[String]) -> Result<bool> {
-    let protocols = birdc_show("show protocols").await?;
+    let protocols = birdc("show protocols").await?;
     if has_no_listening_socket(&protocols) {
         return Ok(false);
     }
     if exact_ospf_ifaces.is_empty() {
         return Ok(true);
     }
-    let ospf = birdc_show(&format!("show ospf interface {OSPF_PROTOCOL}")).await?;
+    let ospf = birdc(&format!("show ospf interface {OSPF_PROTOCOL}")).await?;
     let configured = ospf_configured_interfaces(&ospf);
     Ok(exact_ospf_ifaces
         .iter()
         .all(|iface| configured.contains(iface.as_str())))
 }
 
-pub async fn reconcile(path: &Path, control_socket: &Path, desired: &str) -> Result<()> {
-    if sliplib_fs::write_if_changed(path, desired)? {
-        run_birdc_configure(control_socket).await?;
-    }
-    Ok(())
-}
-
-/// Unconditional reload, bypassing the config-text diff `reconcile()` uses to skip redundant
-/// reloads: `strict bind yes` BGP protocols and OSPF interfaces can both lose a race against the
-/// kernel's own (asynchronous) interface/address-change notification reaching BIRD's interface
-/// manager, landing in a permanent "No listening socket" / never-attaches state from the first
-/// reload even though the config text already lists them correctly. Since the config text never
-/// changes again afterward, `reconcile()`'s diff check would never retry on its own - called by
-/// `main.rs`'s `bird_health_watchdog` whenever `protocols_healthy` reports a drift, not on a fixed
-/// startup-only timer. Cheap and safe even as a false-positive nudge: BIRD re-applying the same
+/// Reloads the unchanged config: `strict bind yes` BGP protocols and OSPF interfaces can both lose
+/// a race against the kernel's own (asynchronous) interface/address-change notification reaching
+/// BIRD's interface manager, landing in a permanent "No listening socket" / never-attaches state
+/// even though the config text already lists them correctly. Nothing else would ever retry -
+/// called by `main.rs`'s `bird_health_watchdog` whenever `protocols_healthy` reports a drift. Cheap and safe even as a false-positive nudge: BIRD re-applying the same
 /// config doesn't tear down any session already up.
 pub async fn force_reconfigure() -> Result<()> {
-    run_birdc_configure(Path::new(BIRD_CONTROL_SOCKET)).await
+    birdc("configure").await.map(drop)
 }
 
 /// Ensures the dedicated router loopback (`router-lo`, a dummy interface) exists and carries this
@@ -109,10 +90,9 @@ pub async fn force_reconfigure() -> Result<()> {
 /// without one BIRD never registers `router-lo` as an OSPF interface at all - silently, with no
 /// log line - and never originates this node's stub network. A dummy interface normally gets one
 /// for free from the kernel's own EUI-64 autoconfiguration, but passing only the global /128 in
-/// `ensure_addresses`'s desired set would delete that autoconfigured address on the very next
-/// reconcile pass as "stale" (every address of a given family not in the desired set gets
-/// removed) - deriving one explicitly here keeps a link-local present across every reconcile
-/// instead of depending on the kernel to generate and then keep one.
+/// `ensure_addresses`'s desired set would delete that autoconfigured address as "stale" (every
+/// address of a given family not in the desired set gets removed) - deriving one explicitly here
+/// keeps a link-local present instead of depending on the kernel to generate and then keep one.
 ///
 /// Deliberately does **not** attempt to write `net.ipv6.conf.router-lo.keep_addr_on_down` itself:
 /// an extension-service container may not write `/proc/sys` on a real node, as `ext-awg` found
@@ -144,59 +124,37 @@ pub async fn ensure_loopback(
 mod tests {
     use super::*;
 
-    /// Before `birdc configure`, which fails here: no BIRD is listening.
-    #[tokio::test]
-    async fn a_changed_config_is_written_before_bird_is_told() {
-        let dir = tempfile::tempdir().unwrap();
-        let path = dir.path().join("bird.conf");
-        let no_bird = dir.path().join("bird.ctl");
-        let err = reconcile(&path, &no_bird, "router id 198.51.100.1;\n")
-            .await
-            .unwrap_err();
-        assert!(format!("{err:#}").contains("bird.ctl"), "{err:#}");
-        assert_eq!(
-            std::fs::read_to_string(&path).unwrap(),
-            "router id 198.51.100.1;\n"
-        );
-    }
-
-    // Fixtures below are real `birdc` output, captured against BIRD 2.19.1 running in a container
-    // with a deliberately reproduced "strict bind yes local address not present yet" / "OSPF
-    // interface not attached yet" race - not hand-guessed from memory of BIRD's CLI format.
-    //
-    // They hold for the BIRD 3 the extension ships too: all three formats are byte-identical in
-    // the 3.4.0 sources - `nest/proto.c`'s `cli_msg(-1002, "%-10s %-10s %-10s %-6s %-12s  %s")`
-    // with the same header row, `proto/ospf/iface.c`'s `cli_msg(-1015, "Interface %s (%N)")`,
-    // and "No listening socket" in `proto/bgp/bgp.c`'s `bgp_misc_errors[]`. Only the version in
-    // the greeting differs, and nothing here reads it.
+    // Real `birdc` output of BIRD 3.4.0, from a container with the "strict bind yes local address
+    // not present yet" state reproduced; trailing spaces trimmed, and each interface block cut
+    // after its `State` line.
     const SHOW_PROTOCOLS_NO_LISTENING_SOCKET: &str = "\
-BIRD 2.19.1 ready.
+BIRD 3.4.0+branch..no.branch..c3669497e394 ready.
 Name       Proto      Table      State  Since         Info
-device1    Device     ---        up     22:24:15.259
-ospf1      OSPF       master4    up     22:24:15.259  Alone
-ibgp_test  BGP        ---        down   22:24:15.266  Error: No listening socket
+device1    Device     ---        up     2026-12-01 17:09:44
+mesh6      OSPF       master6    up     2026-12-01 17:09:44  Alone
+ibgp6_node_b BGP        ---        down   2026-12-01 17:09:44  Error: No listening socket
 ";
 
     const SHOW_PROTOCOLS_HEALTHY: &str = "\
-BIRD 2.19.1 ready.
+BIRD 3.4.0+branch..no.branch..c3669497e394 ready.
 Name       Proto      Table      State  Since         Info
-device1    Device     ---        up     22:30:37.362
-mesh       OSPF       master4    up     22:30:37.362  Alone
-ibgp_test  BGP        ---        start  22:31:14.133  Connect
+device1    Device     ---        up     2026-12-01 17:09:44
+mesh6      OSPF       master6    up     2026-12-01 17:09:44  Alone
+ibgp6_node_b BGP        ---        start  2026-12-01 17:09:48  Active
 ";
 
-    const SHOW_OSPF_INTERFACE_TWO_CONFIGURED: &str = "\
-BIRD 2.19.1 ready.
-mesh:
-Interface lo (198.51.100.1/32)
-\tType: nbma
+    const SHOW_OSPF_INTERFACE_THREE_CONFIGURED: &str = "\
+BIRD 3.4.0+branch..no.branch..c3669497e394 ready.
+mesh6:
+Interface router-lo (IID 0)
+\tType: broadcast
 \tArea: 0.0.0.0 (0)
 \tState: Waiting (stub)
-Interface mesh-a (198.51.100.192/31)
+Interface mesh-a (IID 0)
 \tType: ptp
 \tArea: 0.0.0.0 (0)
 \tState: PtP (stub)
-Interface mesh-b (198.51.100.194/31)
+Interface mesh-b (IID 0)
 \tType: ptp
 \tArea: 0.0.0.0 (0)
 \tState: PtP (stub)
@@ -210,7 +168,7 @@ Interface mesh-b (198.51.100.194/31)
 
     #[test]
     fn parses_configured_ospf_interfaces() {
-        let configured = ospf_configured_interfaces(SHOW_OSPF_INTERFACE_TWO_CONFIGURED);
-        assert_eq!(configured, HashSet::from(["lo", "mesh-a", "mesh-b"]));
+        let configured = ospf_configured_interfaces(SHOW_OSPF_INTERFACE_THREE_CONFIGURED);
+        assert_eq!(configured, HashSet::from(["router-lo", "mesh-a", "mesh-b"]));
     }
 }

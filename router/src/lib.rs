@@ -18,6 +18,3 @@ pub mod birdc;
 /// Spawns a child process, which `taloscfg` has no business doing.
 #[cfg(feature = "runtime")]
 pub mod exporter;
-/// Resolves the bypass sources over DNS and HTTP, which only the daemon does.
-#[cfg(feature = "runtime")]
-pub mod resolver;

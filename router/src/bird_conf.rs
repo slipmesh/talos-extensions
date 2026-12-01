@@ -21,8 +21,8 @@ pub struct RouterIdentity {
 }
 
 /// A BIRD `#` comment runs to the end of the line - an embedded newline breaks out of the comment
-/// into real config. `BypassRoute`/`AnnounceRoute` labels are config-supplied, so strip line
-/// breaks before writing one into a comment.
+/// into real config. `AnnounceRoute` labels are config-supplied, so strip line breaks before
+/// writing one into a comment.
 fn sanitize_comment(raw: &str) -> String {
     raw.chars()
         .map(|c| if c == '\n' || c == '\r' { ' ' } else { c })
@@ -55,20 +55,16 @@ fn sanitize_protocol_id(raw: &str) -> String {
     out
 }
 
+/// A statically-declared range (`router.yaml`'s `announce`) to redistribute into the iBGP mesh,
+/// from one shared `ANNOUNCE` protocol.
 #[derive(Clone, Debug, PartialEq)]
-pub struct BypassRoute {
+pub struct AnnounceRoute {
     pub net: String,
     pub label: String,
 }
 
-/// A network to redistribute into the iBGP mesh as a static blackhole route - same shape as
-/// `BypassRoute`, but for statically-declared infrastructure ranges (`router.yaml`'s `announce`)
-/// rather than VPN egress-bypass exits. Collapsed into one shared `ANNOUNCE` protocol - a plain
-/// alias since the two have never needed to diverge in shape.
-pub type AnnounceRoute = BypassRoute;
-
 /// A `net`/sanitized-`label` pair - the view-model shape `bird.conf` actually iterates over for
-/// both `BYPASS` and `ANNOUNCE` blocks. Sanitization happens here, building the template's input,
+/// the `ANNOUNCE` block. Sanitization happens here, building the template's input,
 /// rather than in the template itself - `bird.conf` stays pure formatting, with zero
 /// string-safety logic for a template author to get wrong.
 #[derive(Serialize)]
@@ -78,7 +74,7 @@ struct SanitizedRoute {
 }
 
 impl SanitizedRoute {
-    fn from_routes(routes: &[BypassRoute]) -> Vec<Self> {
+    fn from_routes(routes: &[AnnounceRoute]) -> Vec<Self> {
         routes
             .iter()
             .map(|r| Self {
@@ -102,7 +98,7 @@ pub struct RenderInputs<'a> {
     /// kernel or BGP routes back into the IGP (`export none`).
     pub ospf_interfaces: &'a [InterfacePattern],
     /// iBGP full mesh over the loopbacks (`multihop` + RFC 8950). It carries this node's own
-    /// IPv4 loopback (`source = RTS_DEVICE`), its BYPASS/ANNOUNCE statics (`RTS_STATIC`), any
+    /// IPv4 loopback (`source = RTS_DEVICE`), its ANNOUNCE statics (`RTS_STATIC`), any
     /// kernel route inside a `learn` range (`RTS_INHERIT`) and the egress routes it exits itself,
     /// for both families - but never OSPF-learned routes, which would put the two protocols in a
     /// preference fight over the same prefix.
@@ -114,13 +110,7 @@ pub struct RenderInputs<'a> {
     /// reply leaves with whatever address route selection chose and is dropped by the peer as a
     /// bogon.
     pub bgp_peers: &'a [BgpPeerEntry],
-    /// Exported to iBGP peers only, never installed in this node's own kernel table: unlike the
-    /// service subnet, `bypass.include` resolves to real Internet prefixes that this node also
-    /// reaches on its own behalf (image pulls, DNS). Installing the blackhole/relay routes
-    /// locally would hijack that traffic too.
-    pub bypass: &'a [BypassRoute],
-    /// Matched by protocol name in the kernel export filter rather than by `source = RTS_STATIC`,
-    /// which would catch `bypass` as well. A local route matters here: with no encapsulation on
+    /// Installed locally as well as exported. A local route matters here: with no encapsulation on
     /// the mesh, a host-network process connecting to a ClusterIP picks its source address at
     /// connect time, in a route lookup against the pre-DNAT destination - earlier than
     /// kube-proxy's rewrite. Without a local route covering the service subnet that lookup falls
@@ -137,10 +127,9 @@ pub struct RenderInputs<'a> {
     /// up only routes installed by other daemons, while `learn all` is `KRT_LEARN_ALL` and also
     /// takes `KRT_SRC_KERNEL` - what the kernel stamps on a connected route derived from an
     /// interface address (`sysdep/unix/krt.h`'s `KRT_LEARN_*`, the `case KRT_SRC_KERNEL` guard in
-    /// `krt.c`, and `krt.Y`'s `kern_learn` grammar, in BIRD 2.19.2 and unchanged in 3.3.2).
-    /// A node's own
-    /// podCIDR route is exactly that under every CNI, so a bare `learn` silently learns nothing
-    /// and the node stops announcing its pods. `all` widens the *source* of learnable routes, not
+    /// `krt.c`, and `krt.Y`'s `kern_learn` grammar, in BIRD 3.4.0). A node's own podCIDR route
+    /// is exactly that under every CNI, so a bare `learn` silently learns nothing and the node
+    /// stops announcing its pods. `all` widens the *source* of learnable routes, not
     /// the scope: the import filter still rejects everything outside these prefixes.
     pub learn: &'a [Prefix4],
     /// Extra interfaces (exact name or glob, as `ospf_interfaces`) to treat
@@ -165,14 +154,13 @@ pub const TEMPLATE_PATH: &str = "/etc/talos-extensions/router.conf.j2";
 pub const REFERENCE_TEMPLATE: &str = include_str!("../templates/router.conf.j2");
 
 /// Every variable `render` supplies - the fields of `BirdConfigContext`.
-pub const VARIABLES: [&str; 14] = [
+pub const VARIABLES: [&str; 13] = [
     "loopback",
     "ipv6_loopback",
     "as_number",
     "router_loopback_iface",
     "ospf_interfaces",
     "bgp_peers",
-    "bypass",
     "announce",
     "learn",
     "direct_interfaces",
@@ -197,14 +185,8 @@ pub fn render(
     template.render(BirdConfigContext::new(identity, as_number, inputs, values))
 }
 
-/// `cfg`, what `router.yaml` fixes for the life of the process, with the bypass routes only the node
-/// can resolve.
-pub fn render_config(
-    template: &Template,
-    cfg: &RouterConfig,
-    values: &Values,
-    bypass: &[BypassRoute],
-) -> Result<String> {
+/// `cfg`, what `router.yaml` fixes for the life of the process.
+pub fn render_config(template: &Template, cfg: &RouterConfig, values: &Values) -> Result<String> {
     let loopbacks = cfg.node.loopback_addresses;
     let identity = RouterIdentity {
         loopback: loopbacks.ipv4.0.addr(),
@@ -221,7 +203,6 @@ pub fn render_config(
     let inputs = RenderInputs {
         ospf_interfaces: &cfg.ospf_interfaces,
         bgp_peers: &cfg.bgp_peers,
-        bypass,
         announce: &announce,
         learn: &cfg.learn,
         direct_interfaces: &cfg.direct_interfaces,
@@ -259,7 +240,6 @@ struct BirdConfigContext<'a> {
     router_loopback_iface: &'static str,
     ospf_interfaces: Vec<RenderedOspfIface>,
     bgp_peers: Vec<RenderedBgpPeer>,
-    bypass: Vec<SanitizedRoute>,
     announce: Vec<SanitizedRoute>,
     learn: Vec<String>,
     direct_interfaces: Vec<RenderedDirectIface>,
@@ -316,7 +296,6 @@ impl<'a> BirdConfigContext<'a> {
                 })
                 .collect(),
             bgp_peers: rendered_peers,
-            bypass: SanitizedRoute::from_routes(inputs.bypass),
             announce: SanitizedRoute::from_routes(inputs.announce),
             learn: learn_patterns,
             bfd: inputs.bfd.cloned(),
@@ -350,7 +329,7 @@ mod tests {
         let values: Values = sliplib_yaml::from_str(text).unwrap();
         let template = compile("{{ classes.egress.table }} {{ vars.source }}").unwrap();
         assert_eq!(
-            render_config(&template, &cfg, &values, &[]).unwrap(),
+            render_config(&template, &cfg, &values).unwrap(),
             "152 203.0.113.0/26"
         );
     }
@@ -374,15 +353,10 @@ learn: [203.0.113.128/26]
 "#,
         )
         .unwrap();
-        let bypass = [BypassRoute {
-            net: "192.0.2.0/24".to_string(),
-            label: "example".to_string(),
-        }];
         let out = render_config(
             &compile(REFERENCE_TEMPLATE).unwrap(),
             &cfg,
             &Values::default(),
-            &bypass,
         )
         .unwrap();
         assert!(out.contains("router id 198.51.100.1;"));
@@ -392,7 +366,6 @@ learn: [203.0.113.128/26]
         assert!(out.contains("route 203.0.113.192/26 via \"router-lo\";\n"));
         assert!(out.contains("route 198.51.100.128/25 via \"router-lo\"; # k8s-services\n"));
         assert!(out.contains("if net ~ [ 203.0.113.128/26+ ] then accept;"));
-        assert!(out.contains("route 192.0.2.0/24 blackhole; # example"));
         assert!(out.contains("interface \"mesh-*\" { type ptp; bfd on; };"));
         assert!(out.contains("min rx interval 300 ms;"));
         assert!(out.contains("timeformat protocol iso long;"));
@@ -406,22 +379,17 @@ learn: [203.0.113.128/26]
         assert!(out.contains("protocol direct direct_eth0_100 {"));
     }
 
-    /// The reference render: one iBGP peer, bypass `192.0.2.0/24`, `values`.
+    /// The reference render: one iBGP peer, `values`.
     fn reference_with(values: &str) -> String {
         let cfg: RouterConfig = sliplib_yaml::from_str(
             "node:\n  loopback_addresses: [\"198.51.100.1/32\", \"3fff::1/128\"]\n\
              bgp_as: 64496\nbgp_peers:\n  - {name: node-b, address: \"3fff::2\"}\n",
         )
         .unwrap();
-        let bypass = [BypassRoute {
-            net: "192.0.2.0/24".to_string(),
-            label: "example".to_string(),
-        }];
         render_config(
             &compile(REFERENCE_TEMPLATE).unwrap(),
             &cfg,
             &sliplib_yaml::from_str(values).unwrap(),
-            &bypass,
         )
         .unwrap()
     }
@@ -453,7 +421,7 @@ learn: [203.0.113.128/26]
          };\n    };\n}\n",
         "            if source = RTS_BGP then {\n                \
          if (64496, 152, 0) ~ bgp_large_community then reject;\n",
-        "            if proto = \"BYPASS\" || proto = \"kernel_egress4\" then {\n                \
+        "            if proto = \"kernel_egress4\" then {\n                \
          bgp_large_community.add((64496, 152, 0));\n                accept;\n            }\n",
         // Before the general static and learned accepts.
         "accept;\n            }\n            if source = RTS_STATIC then accept;\n            \
@@ -521,7 +489,6 @@ learn: [203.0.113.128/26]
         let mut inputs = RenderInputs {
             ospf_interfaces: &[],
             bgp_peers: &[],
-            bypass: &[],
             announce: &[],
             learn: &[],
             direct_interfaces: &[],
@@ -562,18 +529,15 @@ learn: [203.0.113.128/26]
     fn inputs<'a>(
         ospf_interfaces: &'a [InterfacePattern],
         bgp_peers: &'a [BgpPeerEntry],
-        bypass: &'a [BypassRoute],
         announce: &'a [AnnounceRoute],
         learn: &'a [Prefix4],
     ) -> RenderInputs<'a> {
-        inputs_with_direct(ospf_interfaces, bgp_peers, bypass, announce, learn, &[])
+        inputs_with_direct(ospf_interfaces, bgp_peers, announce, learn, &[])
     }
 
-    #[allow(clippy::too_many_arguments)]
     fn inputs_with_direct<'a>(
         ospf_interfaces: &'a [InterfacePattern],
         bgp_peers: &'a [BgpPeerEntry],
-        bypass: &'a [BypassRoute],
         announce: &'a [AnnounceRoute],
         learn: &'a [Prefix4],
         direct_interfaces: &'a [InterfacePattern],
@@ -581,7 +545,6 @@ learn: [203.0.113.128/26]
         RenderInputs {
             ospf_interfaces,
             bgp_peers,
-            bypass,
             announce,
             learn,
             direct_interfaces,
@@ -603,7 +566,7 @@ learn: [203.0.113.128/26]
             min_rx_ms: 500,
             ..Default::default()
         };
-        let mut with = inputs(&ifaces, &[], &[], &[], &[]);
+        let mut with = inputs(&ifaces, &[], &[], &[]);
         with.bfd = Some(&settings);
         let on = render(identity(), 64496, &with).unwrap();
 
@@ -627,26 +590,17 @@ learn: [203.0.113.128/26]
         assert!(bfd_block.contains("interface \"mesh-*\""));
         assert!(!bfd_block.contains("router-lo"));
 
-        let off = render(identity(), 64496, &inputs(&ifaces, &[], &[], &[], &[])).unwrap();
+        let off = render(identity(), 64496, &inputs(&ifaces, &[], &[], &[])).unwrap();
         assert!(!off.contains("bfd"));
     }
 
     #[test]
-    fn render_kernel_export_filter_installs_announce_locally_but_not_bypass() {
-        let bypass = vec![BypassRoute {
-            net: "192.0.2.0/24".to_string(),
-            label: "some vendor".to_string(),
-        }];
+    fn render_kernel_export_filter_installs_announce_locally() {
         let announce = vec![AnnounceRoute {
             net: "203.0.113.192/26".to_string(),
             label: "k8s-services".to_string(),
         }];
-        let out = render(
-            identity(),
-            64496,
-            &inputs(&[], &[], &bypass, &announce, &[]),
-        )
-        .unwrap();
+        let out = render(identity(), 64496, &inputs(&[], &[], &announce, &[])).unwrap();
         let kernel_block = out
             .split("protocol kernel {")
             .nth(1)
@@ -664,10 +618,6 @@ learn: [203.0.113.128/26]
             .unwrap();
         assert!(announce_clause.contains("krt_prefsrc = 198.51.100.1;"));
         assert!(announce_clause.contains("accept;"));
-        // Nothing in the kernel export filter references BYPASS or the generic RTS_STATIC that
-        // would also catch it - only ANNOUNCE gets singled out by name.
-        assert!(!kernel_block.contains("BYPASS"));
-        assert!(!kernel_block.contains("RTS_STATIC"));
     }
 
     #[test]
@@ -676,7 +626,7 @@ learn: [203.0.113.128/26]
         let out = render(
             identity(),
             64496,
-            &inputs_with_direct(&[], &[], &[], &[], &[], &direct_interfaces),
+            &inputs_with_direct(&[], &[], &[], &[], &direct_interfaces),
         )
         .unwrap();
         assert!(out.contains("protocol direct direct_cni0 {"));
@@ -690,7 +640,7 @@ learn: [203.0.113.128/26]
             name: "peer1".to_string(),
             address: "3fff::2".parse().unwrap(),
         }];
-        let conf = render(identity(), 64496, &inputs(&[], &peers, &[], &[], &[])).unwrap();
+        let conf = render(identity(), 64496, &inputs(&[], &peers, &[], &[])).unwrap();
         // A bare `learn` takes only routes other daemons installed - awg's are exactly that.
         assert!(conf.contains("    learn;\n"), "{conf}");
         assert!(conf.contains("if krt_source = 200 then accept;"), "{conf}");
@@ -709,7 +659,7 @@ learn: [203.0.113.128/26]
             address: "3fff::2".parse().unwrap(),
         }];
         let learn = vec![Prefix4::try_from("203.0.113.128/26".to_owned()).unwrap()];
-        let conf = render(identity(), 64496, &inputs(&[], &peers, &[], &[], &learn)).unwrap();
+        let conf = render(identity(), 64496, &inputs(&[], &peers, &[], &learn)).unwrap();
         // `all`, not a bare `learn` - see `RenderInputs`'s doc comment: without it BIRD skips
         // KRT_SRC_KERNEL routes, which is the only kind a node's own podCIDR route ever is.
         assert!(conf.contains("    learn all;\n"));

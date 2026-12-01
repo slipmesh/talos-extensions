@@ -1,10 +1,8 @@
 //! A minimal client for BIRD's own control-socket protocol - talks directly to
 //! `/run/bird.ctl`, not the `birdc` binary as a subprocess. BIRD's user guide documents this wire
 //! format as stable ("the format of communication between BIRD and birdc is stable, see the
-//! programmer's documentation"), and the actual framing (verified against a live BIRD 2.19.2 over
-//! a raw `socat - UNIX-CONNECT:/run/bird.ctl` session, cross-checked against BIRD's own source in
-//! `nest/cli.c`'s `cli_vprintf`) is simple enough that a full client library is more than this
-//! daemon needs. Every reply line is `<4-digit code><sep><text>\n`, where `sep` is:
+//! programmer's documentation"), and the actual framing (BIRD 3.4.0's `nest/cli.c`, `cli_vprintf`)
+//! is simple enough that a full client library is more than this daemon needs. Every reply line is `<4-digit code><sep><text>\n`, where `sep` is:
 //! - `' '` (space): this is the **final** line of the response - reading stops here.
 //! - `'-'` (dash): a continuation line with a *different* code than the previous one.
 //! - no code at all (just a leading space before the text): a continuation line with the *same*
@@ -15,10 +13,10 @@
 //!
 //! Reply codes are stable per BIRD's own convention (confirmed empirically: `0003`/`1002`/`2002`/
 //! `1015`/`0000` for various successful replies, `8002` for a config syntax error) - codes `>=
-//! 8000` mean an error, matching `nest/cli.h`'s own `8000`-based error code constants (e.g.
-//! `CLI_ACCESS_DENIED_CODE = 8007`). See [`Reply::is_error`].
+//! 8000` mean an error, as BIRD's own error replies use them (e.g. `8007 Access denied` in
+//! `nest/cli.h`). See [`Reply::is_error`].
 //!
-//! On connect, BIRD immediately sends a one-line greeting (e.g. `0001 BIRD 2.19.2 ready.`, itself
+//! On connect, BIRD immediately sends a one-line greeting (e.g. `0001 BIRD 3.4.0 ready.`, itself
 //! a normal final-line-only reply) before any command is sent - `command` consumes and discards
 //! it as part of every fresh connection.
 
@@ -30,11 +28,8 @@ use tokio::net::UnixStream;
 
 /// BIRD is a local Unix socket that normally replies in milliseconds - this is a ceiling against
 /// a genuinely wedged control socket (BIRD deadlocked/resource-exhausted, not just slow), not a
-/// budget for a legitimately slow reply. Matters beyond just this one call hanging:
-/// `bird_health_watchdog` (main.rs) holds `render_lock` for the duration of a `command` call via
-/// `protocols_healthy` -> `birdc_show`, and `bypass_refresh_loop` needs that same lock - an
-/// unbounded read here would silently and permanently stop bypass-route refreshes too, not just
-/// the health check that triggered it.
+/// budget for a legitimately slow reply: unbounded, a wedged socket would stop
+/// `bird_health_watchdog` (main.rs) for good.
 const COMMAND_TIMEOUT: Duration = Duration::from_secs(10);
 
 /// A fully-parsed reply: the final line's numeric code, plus the concatenated text of every line
@@ -165,7 +160,7 @@ mod tests {
     #[test]
     fn a_final_line_has_a_code_and_a_space_and_a_continuation_does_not() {
         for (line, last) in [
-            ("0001 BIRD 2.19.2 ready.\n", true),
+            ("0001 BIRD 3.4.0 ready.\n", true),
             ("8002 syntax error\n", true),
             ("0000 \n", true),
             ("0013-mesh       OSPF       master4    up\n", false),
