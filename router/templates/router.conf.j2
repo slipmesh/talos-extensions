@@ -132,14 +132,6 @@ protocol ospf v3 mesh6 {
 {%- endfor %}
     };
 }
-{%- if bypass %}
-protocol static BYPASS {
-    ipv4 { import all; };
-{%- for r in bypass %}
-    route {{ r.net }} blackhole; # {{ r.label }}
-{%- endfor %}
-}
-{%- endif %}
 {%- if announce %}
 protocol static ANNOUNCE {
     ipv4 { import all; };
@@ -159,7 +151,7 @@ protocol bgp ibgp6_{{ peer.protocol_id }} {
         export filter {
             if source = RTS_DEVICE then accept;
 {%- if egress_table is not none %}
-            if proto = "BYPASS" || proto = "kernel_egress4" then {
+            if proto = "kernel_egress4" then {
                 bgp_large_community.add({{ egress_community }});
                 accept;
             }

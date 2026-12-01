@@ -207,7 +207,6 @@ still running 8 s later is killed, ahead of Talos's own SIGKILL at 10 s.
   iBGP, whoever installed it. This is how a node's pod subnet gets announced without naming the
   CNI's interface;
 - `announce` - static routes to redistribute;
-- `bypass` (optional) - RIPEstat/DNS-resolved blackhole routes, refreshed on an interval;
 - `classes` and `vars` (optional) - the route classes of `slipmesh.yaml`, in its shape, and this
   node's `vars`, given to the template in the shape below and read by nothing else.
 
@@ -215,15 +214,11 @@ See the doc comments of `sliplib_config::router::RouterConfig` for the full sche
 `metrics` from `common/src/daemon.rs`, `classes` and `vars` from `common/src/template.rs`, and the
 template below for how each field becomes BIRD config.
 
-Whoever authors `router.yaml` is responsible for `bypass.exclude` covering this node's own (and
-every peer's) public endpoint - a blackholed endpoint takes the mesh link down with it.
-`taloscfg` writes no `bypass`, so a `router.yaml` it generates blackholes nothing.
-
 ### The `bird.conf` template
 
-`router.conf.j2` is a [minijinja](https://docs.rs/minijinja) template, rendered again on every
-bypass refresh. It sees these variables, every value from `router.yaml` already sanitized for
-where BIRD syntax puts it:
+`router.conf.j2` is a [minijinja](https://docs.rs/minijinja) template, rendered once, at start. It
+sees these variables, every value from `router.yaml` already sanitized for where BIRD syntax puts
+it:
 
 | variable | value |
 | --- | --- |
@@ -233,7 +228,7 @@ where BIRD syntax puts it:
 | `ospf_interfaces` | `{pattern, bfd}` each: the entry as an `interface` clause takes it, and whether BFD is asked for on it |
 | `bgp_peers` | `{protocol_id, address}` each |
 | `direct_interfaces` | `{protocol_id, pattern}` each |
-| `bypass`, `announce` | `{net, label}` each |
+| `announce` | `{net, label}` each |
 | `learn` | the `learn` CIDRs, each with BIRD's `+` |
 | `bfd` | `{min_rx_ms, min_tx_ms, multiplier}`, or none |
 | `classes` | the route classes by name: `protocol`; `table`, or none; `rules` by name, each `{priority, mark, lookup}`, `mark` as `{value, mask}` in `0x` form, or none, and `lookup` `main`, or none for the class's table. Empty without `classes` |
@@ -253,15 +248,15 @@ clients a node holds by the `protocol` of the `roadwarriors` route class (`krt_s
 `learn` says; without that class, by none. iBGP carries IPv4 and IPv6; a peer that offers
 only IPv4 keeps its session.
 
-Where the `egress` route class has a `table`, the reference template exports the bypass routes to
-iBGP with the large community `(<as_number>, <table>, 0)`. A node puts the iBGP routes that carry
-it into that kernel table, for both families, and not into `main`.
+Where the `egress` route class has a `table`, the reference template exports the egress routes of
+an exit node to iBGP with the large community `(<as_number>, <table>, 0)`. A node puts the iBGP
+routes that carry it into that kernel table, for both families, and not into `main`.
 
 On an exit node, the egress agent puts its route for the class straight into that table, under
 the class's `protocol` and with any metric but BIRD's 32: at that one the kernel refuses the route
 while BIRD's path is in the table. BIRD learns it at preference 200, above BGP's 100, so another
 exit node's path to the same prefix stays out of the table while it is there and takes its place
-once it goes. BIRD announces it with the community, like a bypass route.
+once it goes. BIRD announces it with the community.
 
 ### BIRD metrics
 
