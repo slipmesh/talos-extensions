@@ -1,8 +1,7 @@
 use awg::{gc, metrics};
-use common::ROUTE_PROTOCOL_ID;
 use common::daemon::{AWG_CONFIG_PATH, AwgDaemonConfig, MetricsConfig};
 use sliplib_awg::genl::AwgClient;
-use sliplib_awg::handshake::{self, ReconcileSnapshot};
+use sliplib_awg::handshake;
 use sliplib_awg::interface;
 use sliplib_config::awg as config;
 use sliplib_net::route::RtClient;
@@ -12,7 +11,6 @@ use std::collections::HashSet;
 use std::path::Path;
 use std::sync::Arc;
 use std::time::Duration;
-use tokio::sync::watch;
 
 /// Inside the 10 s Talos waits after SIGTERM before it sends SIGKILL.
 const SHUTDOWN_TIMEOUT: Duration = Duration::from_secs(5);
@@ -21,8 +19,8 @@ const SHUTDOWN_TIMEOUT: Duration = Duration::from_secs(5);
 async fn main() -> Result<()> {
     sliplib_runtime::init_tracing();
     tracing::info!("{} {}", env!("CARGO_BIN_NAME"), env!("CARGO_PKG_VERSION"));
-    // Nothing to wind down: the interfaces, peers and routes stay as they are, so a restart does
-    // not take the mesh down, and the next start picks its routes up again by protocol.
+    // Nothing to wind down: the interfaces and peers stay as they are, so a restart does not take
+    // the mesh down.
     sliplib_runtime::serve("awg", SHUTDOWN_TIMEOUT, async |shutdown| {
         tokio::select! {
             result = run() => result,
@@ -78,30 +76,21 @@ async fn run() -> Result<()> {
     }
 
     log_handshake_summary(&mut awg, &cfg).await;
+    spawn_metrics(daemon.metrics.as_ref(), &cfg);
 
-    let tracked = build_tracked_interfaces(&rt, &cfg).await?;
-    let (verdict_tx, verdict_rx) = tokio::sync::watch::channel(ReconcileSnapshot::default());
-    spawn_metrics(daemon.metrics.as_ref(), &cfg, verdict_rx);
-
-    tracing::info!(
-        tracked_interfaces = tracked.len(),
-        "startup converged, entering handshake/route tracking loop"
-    );
-    handshake::run(rt, awg, tracked, ROUTE_PROTOCOL_ID, verdict_tx).await;
+    // A config change restarts the service, so there is nothing more to converge until SIGTERM.
+    tracing::info!("startup converged");
+    std::future::pending().await
 }
 
 /// Starts the metrics endpoint, if this node is configured for one. A task of its own with its own
 /// lifecycle: it gets its own `AwgClient` inside `metrics::run` rather than sharing the routing
 /// loop's, so a diagnostic side channel can never wedge or slow the loop it exists to observe.
 ///
-/// A failure here is logged and dropped rather than returned. Reconciliation is the daemon's job
-/// and must survive a listener that could not bind; the scrape failing is itself the signal, which
-/// is the whole reason this serves rather than writing a file.
-fn spawn_metrics(
-    metrics: Option<&MetricsConfig>,
-    cfg: &Arc<config::AwgConfig>,
-    verdict: watch::Receiver<ReconcileSnapshot>,
-) {
+/// A failure here is logged and dropped rather than returned: the mesh must survive a listener that
+/// could not bind; the scrape failing is itself the signal, which is the whole reason this serves
+/// rather than writing a file.
+fn spawn_metrics(metrics: Option<&MetricsConfig>, cfg: &Arc<config::AwgConfig>) {
     let Some(metrics) = metrics else {
         tracing::info!("no metrics section in the config - not listening");
         return;
@@ -109,16 +98,14 @@ fn spawn_metrics(
     let listen = metrics.listen;
     let cfg = Arc::clone(cfg);
     tokio::spawn(async move {
-        if let Err(e) = metrics::run(listen, cfg, verdict).await {
-            tracing::error!(error = %e, "metrics endpoint stopped - routing continues");
+        if let Err(e) = metrics::run(listen, cfg).await {
+            tracing::error!(error = %e, "metrics endpoint stopped - the mesh stays up");
         }
     });
 }
 
-/// One-time diagnostic dump of every peer's handshake state right after convergence - not just
-/// tracked (explicit-`allowed_ips`) peers, since a full-tunnel peer's connection health is still
-/// worth a log line even though it gets no route tracking. Best-effort: a failed dump on one
-/// interface is logged and skipped, never fatal.
+/// One-time diagnostic dump of every peer's handshake state right after convergence. Best-effort: a
+/// failed dump on one interface is logged and skipped, never fatal.
 async fn log_handshake_summary(awg: &mut AwgClient, cfg: &config::AwgConfig) {
     for iface in &cfg.interfaces {
         match handshake::dump_peers(awg, &iface.name).await {
@@ -141,109 +128,20 @@ async fn log_handshake_summary(awg: &mut AwgClient, cfg: &config::AwgConfig) {
     }
 }
 
-/// Builds the list of interfaces (and the subset of their peers) that need handshake polling and
-/// kernel route management - only peers whose config entry had an explicit `allowed_ips`. Runs
-/// after every interface has already converged, so `RtClient::link_index` is expected to succeed
-/// for every interface named in the config.
-///
-/// Every interface from `cfg` is included here, even ones with an empty `peers` map (no peer
-/// currently has an explicit `allowed_ips`) - `sliplib_awg::handshake::run` treats "no
-/// entries stayed fresh this pass" and "there were never any tracked peers" identically, removing
-/// every previously-installed `ROUTE_PROTOCOL_ID` route for the interface either way. Skipping an
-/// empty-peers interface here used to drop it from `tracked` entirely, which meant a route
-/// installed while it *did* have a tracked peer was never seen again by either the startup route
-/// seeding or the reconcile loop - `gc.rs` only ever removes whole links, not individual routes -
-/// leaking it in the kernel indefinitely across every future restart.
-async fn build_tracked_interfaces(
-    rt: &RtClient,
-    cfg: &config::AwgConfig,
-) -> Result<Vec<handshake::TrackedInterface>> {
-    let mut out = Vec::new();
-    for iface in &cfg.interfaces {
-        let index = rt
-            .link_index(&iface.name)
-            .await?
-            .with_context(|| format!("interface {:?} missing after converging", iface.name))?;
-        out.push(tracked(iface, index));
-    }
-    Ok(out)
-}
-
-fn tracked(iface: &config::InterfaceEntry, index: u32) -> handshake::TrackedInterface {
-    let peers = iface
-        .peers
-        .iter()
-        .filter_map(|peer| {
-            let allowed_ips = peer.allowed_ips.as_ref()?;
-            Some((
-                peer.public_key.clone(),
-                allowed_ips.iter().map(|prefix| prefix.0).collect(),
-            ))
-        })
-        .collect();
-    handshake::TrackedInterface {
-        name: iface.name.clone(),
-        index,
-        peers,
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
-    use sliplib_config::Obfuscation;
-    use sliplib_config::awg::{InterfaceEntry, PeerEntry};
-    use std::collections::HashMap;
-
-    fn peer(public_key: &str, allowed_ips: Option<&[&str]>) -> PeerEntry {
-        PeerEntry {
-            public_key: public_key.to_owned(),
-            name: None,
-            endpoint: None,
-            allowed_ips: allowed_ips.map(|cidrs| {
-                cidrs
-                    .iter()
-                    .map(|c| sliplib_config::Prefix::try_from((*c).to_owned()).unwrap())
-                    .collect()
-            }),
-            persistent_keepalive: None,
-        }
-    }
-
-    #[test]
-    fn an_interface_tracks_the_peers_with_allowed_ips() {
-        let iface = InterfaceEntry {
-            name: "rw-north".to_owned(),
-            listen_port: 51820,
-            addresses: vec![],
-            private_key: "private".into(),
-            obfuscation: Obfuscation::default(),
-            mtu: None,
-            peers: vec![
-                peer("tracked", Some(&["203.0.113.2/32"])),
-                peer("mesh", None),
-            ],
-        };
-        assert_eq!(
-            tracked(&iface, 7).peers,
-            HashMap::from([(
-                "tracked".to_owned(),
-                vec!["203.0.113.2/32".parse().unwrap()]
-            )])
-        );
-    }
 
     #[tokio::test]
     async fn the_metrics_endpoint_is_served_at_its_listen_address() {
         let free = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
         let listen = free.local_addr().unwrap();
         drop(free);
-        let (_tx, rx) = watch::channel(ReconcileSnapshot::default());
         let cfg = Arc::new(config::AwgConfig {
             interface_prefix: "mesh-".to_owned().try_into().unwrap(),
             interfaces: vec![],
         });
-        spawn_metrics(Some(&MetricsConfig { listen }), &cfg, rx);
+        spawn_metrics(Some(&MetricsConfig { listen }), &cfg);
         for _ in 0..200 {
             if let Ok(mut stream) = tokio::net::TcpStream::connect(listen).await {
                 use tokio::io::{AsyncReadExt, AsyncWriteExt};

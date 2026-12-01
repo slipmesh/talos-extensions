@@ -10,7 +10,7 @@ their config.
 | `router` | `router` | on the node, as `ext-router` | renders BIRD config (OSPFv3 + iBGP), supervises `bird` |
 | `nftables` | `nftables` | on the node, as `ext-nftables` | applies an nftables ruleset and keeps it applied |
 | `taloscfg` | `slipmesh-taloscfg` | on your workstation | renders every `talos` node's patch from the files of `slipmesh.yaml` |
-| `common` | — | — | the daemons' config files, template loading, retries, the awg route protocol |
+| `common` | — | — | the daemons' config files, template loading, retries |
 
 This repository produces plain binaries and nothing else. They ship in the
 `ghcr.io/slipmesh/talos-extensions` image with their `extension-services/` specs, and
@@ -24,19 +24,11 @@ no API client, no CRDs, no cluster membership required.
 
 ## `awg`: AmneziaWG interfaces from a static file
 
-### One interface shape, no discriminator
+### One interface shape
 
-Every interface is the same shape: a name, addresses, a private key, and a list of peers. The only
-behavioral distinction is per peer:
-
-- A peer with **no `allowed_ips`** gets the full-tunnel default (`0.0.0.0/0` + `::/0`) as its
-  AllowedIPs. Its handshake is never polled and no kernel route is ever installed for it. This is a
-  mesh link between two nodes.
-- A peer with an **explicit `allowed_ips`** gets exactly those CIDRs as AllowedIPs, and is
-  handshake-tracked at 1Hz: while its last handshake is less than 180 seconds old, a kernel route is
-  installed for each CIDR; once it goes stale, the route is removed. This is a roaming client.
-
-One interface can freely mix both kinds of peer.
+Every interface is the same shape: a name, addresses, a private key, and a list of peers. A peer
+with no `allowed_ips` gets the full-tunnel default (`0.0.0.0/0` + `::/0`) as its AllowedIPs: what
+goes into a link is decided by routing, not by the tunnel. `awg` installs no routes.
 
 ### Config
 
@@ -58,7 +50,7 @@ interfaces:
     peers:
       - public_key: "...peer's base64 public key..."
         endpoint: "192.0.2.7:51820"
-        # no allowed_ips -> full-tunnel, untracked
+        # no allowed_ips -> full-tunnel
   - name: mesh-e5f6a7b8
     listen_port: 51821
     addresses: ["fe80::a1b2:c3d4/64"]
@@ -108,7 +100,7 @@ interface, so a key removed from the config stays in force until the interface i
 the next boot; until then a config that drops the key and takes any of `s1`..`s4` below 12 is
 refused by the module on every pass. `awg` refuses an interface whose obfuscation the module would
 refuse (`sliplib_config::Obfuscation::validate`) without touching it, brings up the others, then
-exits and is restarted, so route tracking and metrics wait until the config is fixed. `taloscfg`
+exits and is restarted, so metrics wait until the config is fixed. `taloscfg`
 refuses to render it.
 
 `h1`..`h4` and the six values `content_padding_addition`, `rekey_after_time`, `rekey_timeout`,
@@ -117,7 +109,7 @@ written `lo-hi`, with ends up to 65535. Both ends of a tunnel carry the same fou
 six values need not be equal on the two ends, but an end that sends without hearing back starts a
 new handshake after its own `keepalive_timeout` plus `rekey_timeout`, so a `keepalive_timeout` above
 that sum on the other end makes one-way traffic re-handshake. Zero or an unset one leaves a timing
-value to the module's own constants. All six are sent on every reconcile, so a value taken out of
+value to the module's own constants. All six are sent on every start, so a value taken out of
 the config is taken off the interface. A non-zero `content_padding_addition` replaces the padding of
 a data packet, `random_trailers`' included. `rekey_after_time` has to end below 180: the module stops
 using a key 180 seconds after its handshake. Keep it well below; the module's own value is 120.
@@ -125,7 +117,7 @@ using a key 180 seconds after its handshake. Keep it well below; the module's ow
 Of the two 3.1 switches, `random_trailers` has to be the same on both ends: an end without it drops
 what an end with it sends. `disable_cookies` is each end's own.
 
-Both are sent explicitly on every reconcile, set or not: an omitted attribute leaves the
+Both are sent explicitly on every start, set or not: an omitted attribute leaves the
 kernel's current value alone. A module older than 3.1 rejects them - generic netlink validates against
 the family's own attribute maximum and fails the whole request rather than ignoring what it
 does not know - so a refused `SetDevice` is retried once without them, and the interface comes
@@ -140,11 +132,6 @@ On every start, `awg` deletes each interface whose netlink link-kind (`IFLA_INFO
 `interface_prefix`, and which the config does not name (`gc.rs`). An `amneziawg` interface of
 another prefix is someone else's on the node, and `awg` leaves it alone.
 
-Routes this daemon installs are tagged with a dedicated `RouteProtocol` value
-(`common::ROUTE_PROTOCOL_ID`, see its doc comment) - the same mechanism BIRD/other routing daemons use
-to mark their own routes. This is what makes route bookkeeping correct across a restart (see below):
-only routes carrying that exact tag are ever treated as "ours".
-
 ### Metrics
 
 With a `metrics` section in the config, `awg` serves `GET /metrics` on that address; without one it
@@ -157,30 +144,26 @@ belongs to `ext-router`, so until it appears the scrape fails.
 | --- | --- | --- |
 | `slipmesh_awg_peer_last_handshake_seconds` | gauge | unix time; no series at all if the peer never handshook |
 | `slipmesh_awg_peer_rx_bytes_total` / `..._tx_bytes_total` | counter | per-peer traffic |
-| `slipmesh_awg_peer_connected` | gauge | 1/0, this daemon's own verdict - roadwarrior peers only |
 | `slipmesh_awg_interface_peers` | gauge | peers *configured*, by `interface` and `kind` |
 | `slipmesh_awg_interface_dump_ok` | gauge | 1/0 per interface, this scrape |
-| `slipmesh_awg_reconcile_last_success_seconds` | gauge | the routing loop's last completed pass |
 | `slipmesh_build_info` | gauge | `component="awg"`, `version` |
 
 Peer series carry `interface`, `kind`, `peer` (the base64 public key) and `peer_name` (the config's
-own name for it, empty when it has none). `kind` is `mesh` or `roadwarrior`, decided by
-`allowed_ips` and nothing else.
+own name for it, empty when it has none). `kind` is always `mesh`.
 
 A peer removed from the config disappears on the next scrape, and a peer the kernel still has but
-the config no longer names is not reported at all. `slipmesh_awg_peer_connected` says a route is
-installed, which is not the same as "the handshake looks recent" whenever a route replace failed.
+the config no longer names is not reported at all.
 
 ### Restarts are the reload mechanism
 
 Talos restarts an extension service's container whenever its `ExtensionServiceConfig` changes,
 regardless of the service's own `restart:` policy, so `awg` never watches its config file: a config
 edit always means a fresh process. Startup converges on what the kernel already has - links,
-addresses, peers and its own tagged routes - rather than assuming nothing exists.
+addresses and peers - rather than assuming nothing exists.
 `extension-services/awg.yaml` sets `restart: always`.
 
 The stop itself changes nothing: on SIGTERM, which is how Talos stops a service, `awg` exits and
-leaves its interfaces, peers and routes as they are, so a restart does not take the mesh down.
+leaves its interfaces and peers as they are, so a restart does not take the mesh down.
 
 ---
 
@@ -552,7 +535,6 @@ sudo cp awg.yaml /etc/talos-extensions/awg.yaml
 sudo ./target/debug/awg
 # in another shell:
 ip -d link show type amneziawg
-ip route show                    # for a tracked peer with a fresh handshake, its route
 ```
 
 `router` also needs `router.conf.j2` (start from `router/templates/router.conf.j2`) and a `bird`

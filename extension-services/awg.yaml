@@ -6,8 +6,8 @@ container:
     writeableSysfs: false
 depends:
   - configuration: true
-# Perpetual daemon, not one-shot: it never intentionally exits (handshake/route
-# tracking for explicitly-addressed peers runs for the life of the process). `always` restarts it
+# Perpetual daemon, not one-shot: after converging it serves metrics and waits for SIGTERM, since
+# an exit would have `always` converge the interfaces again every 5s. `always` restarts it
 # regardless of exit reason, which also covers a bad startup (malformed config, unreachable peer
 # DNS) - it'll keep retrying every 5s until it converges, then run forever.
 restart: always
