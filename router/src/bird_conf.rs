@@ -120,8 +120,8 @@ pub struct RenderInputs<'a> {
     pub announce: &'a [AnnounceRoute],
     /// IPv4 CIDR *ranges*. Each is rendered with a trailing `+`
     /// (`net ~ [ 203.0.113.128/26+ ]`) - the network and everything more specific inside it, not
-    /// an exact-match list of individual `/32`s. The routes `awg` installs are learned whatever
-    /// this holds, by their protocol number rather than by range.
+    /// an exact-match list of individual `/32`s. The routes of the `roadwarriors` route class are
+    /// learned whatever this holds, by their protocol number rather than by range.
     ///
     /// Rendered as `learn all`, not a bare `learn`: a bare `learn` is `KRT_LEARN_ALIEN` and picks
     /// up only routes installed by other daemons, while `learn all` is `KRT_LEARN_ALL` and also
@@ -154,7 +154,7 @@ pub const TEMPLATE_PATH: &str = "/etc/talos-extensions/router.conf.j2";
 pub const REFERENCE_TEMPLATE: &str = include_str!("../templates/router.conf.j2");
 
 /// Every variable `render` supplies - the fields of `BirdConfigContext`.
-pub const VARIABLES: [&str; 13] = [
+pub const VARIABLES: [&str; 12] = [
     "loopback",
     "ipv6_loopback",
     "as_number",
@@ -165,7 +165,6 @@ pub const VARIABLES: [&str; 13] = [
     "learn",
     "direct_interfaces",
     "bfd",
-    "awg_route_protocol",
     VALUES[0],
     VALUES[1],
 ];
@@ -244,7 +243,6 @@ struct BirdConfigContext<'a> {
     learn: Vec<String>,
     direct_interfaces: Vec<RenderedDirectIface>,
     bfd: Option<sliplib_config::router::BfdSettings>,
-    awg_route_protocol: u8,
     #[serde(flatten)]
     values: ValuesContext<'a>,
 }
@@ -299,7 +297,6 @@ impl<'a> BirdConfigContext<'a> {
             announce: SanitizedRoute::from_routes(inputs.announce),
             learn: learn_patterns,
             bfd: inputs.bfd.cloned(),
-            awg_route_protocol: common::ROUTE_PROTOCOL_ID,
             direct_interfaces,
             values: values.context(),
         }
@@ -457,15 +454,17 @@ learn: [203.0.113.128/26]
     }
 
     #[test]
-    fn the_kernel_import_takes_roadwarrior_routes_under_both_protocol_numbers() {
-        let out = reference_with("{}");
+    fn the_kernel_import_takes_the_routes_of_the_roadwarriors_class_by_its_protocol() {
+        let out = reference_with("classes: {roadwarriors: {protocol: 153}}");
         assert!(
             out.contains(
-                "            if krt_source = 200 then accept;\n            \
-                 if krt_source = 151 then accept;\n            reject;\n"
+                "        import filter {\n            \
+                 if krt_source = 153 then accept;\n            reject;\n"
             ),
             "{out}"
         );
+        let out = reference_with("{}");
+        assert!(!out.contains("krt_source"), "{out}");
     }
 
     #[test]
@@ -635,15 +634,15 @@ learn: [203.0.113.128/26]
     }
 
     #[test]
-    fn empty_learn_still_learns_and_announces_the_routes_awg_installs() {
+    fn empty_learn_still_learns_and_announces_the_routes_of_other_daemons() {
         let peers = vec![BgpPeerEntry {
             name: "peer1".to_string(),
             address: "3fff::2".parse().unwrap(),
         }];
         let conf = render(identity(), 64496, &inputs(&[], &peers, &[], &[])).unwrap();
-        // A bare `learn` takes only routes other daemons installed - awg's are exactly that.
+        // A bare `learn` takes only routes other daemons installed - the roadwarriors' are exactly
+        // that.
         assert!(conf.contains("    learn;\n"), "{conf}");
-        assert!(conf.contains("if krt_source = 200 then accept;"), "{conf}");
         assert!(!conf.contains("if net ~"), "{conf}");
         assert!(
             conf.contains("if source = RTS_INHERIT then accept;"),
@@ -665,7 +664,6 @@ learn: [203.0.113.128/26]
         assert!(conf.contains("    learn all;\n"));
         assert!(!conf.contains("    learn;\n"));
         assert!(conf.contains("if net ~ [ 203.0.113.128/26+ ] then accept;"));
-        assert!(conf.contains("if krt_source = 200 then accept;"));
         assert!(conf.contains("if source = RTS_INHERIT then accept;"));
         assert!(!conf.contains("learn no;"));
     }
