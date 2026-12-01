@@ -6,7 +6,6 @@ log stderr { info, remote, warning, error, auth, trace, fatal, bug };
 router id {{ loopback }};
 {%- set egress_table = classes.egress.table if classes.egress is defined else none %}
 {%- set egress_community = "(" ~ as_number ~ ", " ~ egress_table ~ ", 0)" %}
-{%- set roadwarrior_route_protocol = 151 %}
 {#- Above BGP's 100: another exit node's path stays out of the egress table. #}
 {%- set egress_route_preference = 200 %}
 {%- if egress_table is not none %}
@@ -33,8 +32,9 @@ protocol kernel {
 {%- if learn %}
             if net ~ [ {{ learn|join(", ") }} ] then accept;
 {%- endif %}
-            if krt_source = {{ awg_route_protocol }} then accept;
-            if krt_source = {{ roadwarrior_route_protocol }} then accept;
+{%- if classes.roadwarriors is defined %}
+            if krt_source = {{ classes.roadwarriors.protocol }} then accept;
+{%- endif %}
             reject;
         };
         export filter {

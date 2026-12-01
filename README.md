@@ -236,7 +236,6 @@ where BIRD syntax puts it:
 | `bypass`, `announce` | `{net, label}` each |
 | `learn` | the `learn` CIDRs, each with BIRD's `+` |
 | `bfd` | `{min_rx_ms, min_tx_ms, multiplier}`, or none |
-| `awg_route_protocol` | the protocol number `awg` tags its routes with |
 | `classes` | the route classes by name: `protocol`; `table`, or none; `rules` by name, each `{priority, mark, lookup}`, `mark` as `{value, mask}` in `0x` form, or none, and `lookup` `main`, or none for the class's table. Empty without `classes` |
 | `vars` | `vars` as YAML reads it, empty without it |
 
@@ -250,8 +249,8 @@ A template that reads any other variable is refused when it is compiled - in any
 the ones a given node takes - and `router` exits without one rather than fall back on anything.
 The reference template, [`router/templates/router.conf.j2`](router/templates/router.conf.j2), runs
 OSPFv3 over the mesh links and iBGP over the loopbacks, and learns the routes of the roadwarrior
-clients a node holds by their protocol number (`krt_source`): `awg`'s `awg_route_protocol`, or the
-roadwarriors operator's 151, whatever `learn` says. iBGP carries IPv4 and IPv6; a peer that offers
+clients a node holds by the `protocol` of the `roadwarriors` route class (`krt_source`), whatever
+`learn` says; without that class, by none. iBGP carries IPv4 and IPv6; a peer that offers
 only IPv4 keeps its session.
 
 Where the `egress` route class has a `table`, the reference template exports the bypass routes to
