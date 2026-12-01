@@ -10,13 +10,9 @@ exclude_re = [
     # Wording of a refusal: what a visitor expects.
     "Visitor<.*>::expecting",
     # Only the fixed `/run/bird.ctl`.
-    "replace force_reconfigure ",
-    # Only the fixed `/run/bird/bird.conf` and socket; `bird::reconcile` is tested with its own.
-    "router/src/main.rs:.*replace reconcile ",
+    "replace (force_reconfigure|protocols_healthy) ",
     # Spawns `nft monitor` and runs forever.
     "nftables/src/main.rs:.*replace watchdog ",
     # Runs `nft`, which needs the node's netlink.
     "nftables/src/ruleset.rs:.*replace (apply|all_present) ",
-    # An HTTPS request to RIPEstat.
-    "replace ripestat_get ",
 ]

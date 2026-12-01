@@ -2,7 +2,8 @@
 //! `/run/bird.ctl`, not the `birdc` binary as a subprocess. BIRD's user guide documents this wire
 //! format as stable ("the format of communication between BIRD and birdc is stable, see the
 //! programmer's documentation"), and the actual framing (BIRD 3.4.0's `nest/cli.c`, `cli_vprintf`)
-//! is simple enough that a full client library is more than this daemon needs. Every reply line is `<4-digit code><sep><text>\n`, where `sep` is:
+//! is simple enough that a full client library is more than this daemon needs. Every reply line is
+//! `<4-digit code><sep><text>\n`, where `sep` is:
 //! - `' '` (space): this is the **final** line of the response - reading stops here.
 //! - `'-'` (dash): a continuation line with a *different* code than the previous one.
 //! - no code at all (just a leading space before the text): a continuation line with the *same*

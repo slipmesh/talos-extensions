@@ -1,11 +1,5 @@
 //! BIRD at runtime: `router-lo`, the health checks over `birdc`, and the reload that recovers from
-//! what they find. The reference template runs OSPFv3 over the mesh links (IPv6 link-local
-//! neighbors, carrying only IPv6 loopbacks) and an iBGP full mesh over those loopbacks using
-//! `multihop` + RFC 8950 (`extended next hop on`) to carry the IPv4 payload prefixes - ANNOUNCE
-//! statics, kernel routes inside `learn`, the roadwarrior client routes, learned by their protocol
-//! number, and the egress routes the node exits itself - with an IPv6 next-hop, and IPv6 prefixes in
-//! an `ipv6` channel beside it. Still out of scope: eBGP peers. What it renders from is
-//! `router.yaml`, `sliplib_config::router`'s shape.
+//! what they find.
 
 use anyhow::Result;
 use sliplib_config::router::ROUTER_LOOPBACK;
@@ -75,8 +69,9 @@ pub async fn protocols_healthy(exact_ospf_ifaces: &[String]) -> Result<bool> {
 /// a race against the kernel's own (asynchronous) interface/address-change notification reaching
 /// BIRD's interface manager, landing in a permanent "No listening socket" / never-attaches state
 /// even though the config text already lists them correctly. Nothing else would ever retry -
-/// called by `main.rs`'s `bird_health_watchdog` whenever `protocols_healthy` reports a drift. Cheap and safe even as a false-positive nudge: BIRD re-applying the same
-/// config doesn't tear down any session already up.
+/// called by `main.rs`'s `bird_health_watchdog` whenever `protocols_healthy` reports a drift.
+/// Cheap and safe even as a false-positive nudge: BIRD re-applying the same config doesn't tear
+/// down any session already up.
 pub async fn force_reconfigure() -> Result<()> {
     birdc("configure").await.map(drop)
 }

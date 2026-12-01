@@ -11,7 +11,7 @@ use std::net::{Ipv4Addr, Ipv6Addr};
 
 /// This node's own OSPF/BGP-standard IPv4 loopback plus its IPv6 loopback (the OSPFv3/RFC 8950
 /// underlay's session-source address) - grouped into one param rather than two loose ones purely
-/// to keep `render`/`reconcile` under this workspace's `too-many-arguments-threshold`, not because
+/// to keep `render` under this workspace's `too-many-arguments-threshold`, not because
 /// the two are used together for any other reason. Both come straight from
 /// `config::NodeIdentity::loopback_addresses`.
 #[derive(Clone, Copy)]
@@ -524,8 +524,8 @@ learn: [203.0.113.128/26]
             .collect()
     }
 
-    /// Positional test helper mirroring `render`/`reconcile`'s pre-`RenderInputs` shape, so each
-    /// test case only names the slices it actually varies.
+    /// `RenderInputs` from positional slices, without BFD, so each test case only names the
+    /// slices it varies.
     fn inputs<'a>(
         ospf_interfaces: &'a [InterfacePattern],
         bgp_peers: &'a [BgpPeerEntry],

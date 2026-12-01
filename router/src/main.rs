@@ -16,7 +16,7 @@ const BIRD_BIN: &str = "./bird";
 
 /// `/run` is writable regardless of `extension-services/router.yaml`'s `writeableRootfs: false`
 /// (the same reason `bird::BIRD_CONTROL_SOCKET` already lives under `/run`) - `bird.conf` needs
-/// to exist here before `bird` is even spawned (see `run()`), not just at reconcile time.
+/// to exist here before `bird` is even spawned (see `run()`).
 const BIRD_CONF_PATH: &str = "/run/bird/bird.conf";
 
 /// How often `bird_health_watchdog` re-checks BIRD's live state - see `bird::protocols_healthy`'s
@@ -105,8 +105,8 @@ async fn prepare() -> Result<(config::RouterConfig, Option<MetricsConfig>)> {
 
 /// Polls for `bird::BIRD_CONTROL_SOCKET` to appear after spawning `bird` - bounded (10s at
 /// 100ms), rather than assuming it's instant: failing loudly here (causing this whole process to
-/// exit, same as any other startup failure) is preferable to the background loops below silently
-/// logging connection-refused warnings on every tick until bird eventually comes up.
+/// exit, same as any other startup failure) is preferable to the watchdog silently logging
+/// connection-refused warnings on every tick until bird eventually comes up.
 async fn wait_for_control_socket() -> Result<()> {
     let path = Path::new(bird::BIRD_CONTROL_SOCKET);
     for _ in 0..100 {
