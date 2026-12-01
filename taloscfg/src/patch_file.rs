@@ -78,7 +78,7 @@ fn nftables_config_files(
 /// the daemon does not supply, or fails to render this node's config and values.
 fn validate_router_template(template: &str, cfg: &RouterConfig, values: &Values) -> Result<()> {
     let template = router::bird_conf::compile(template.to_owned())?;
-    router::bird_conf::render_config(&template, cfg, values, &[])?;
+    router::bird_conf::render_config(&template, cfg, values)?;
     Ok(())
 }
 
