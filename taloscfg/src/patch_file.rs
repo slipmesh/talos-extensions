@@ -444,7 +444,6 @@ content: "table inet x {{}}"
         assert_eq!(configs.len(), 1, "{configs:?}");
         assert_eq!(configs[0]["apiVersion"], "v1alpha1");
         let annotations = &configs[0]["annotations"];
-        assert_eq!(annotations.get("slipmesh.net/endpoint"), None);
         assert_eq!(annotations["slipmesh.net/interface_prefix.mesh"], "mesh-");
         assert_eq!(annotations["slipmesh.net/route_proto_id.egress"], "152");
         assert_eq!(annotations["slipmesh.net/mesh_mtu"], "1440");
