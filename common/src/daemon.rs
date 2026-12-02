@@ -111,8 +111,8 @@ impl<Shared: SharedConfig> DaemonConfig<Shared> {
 mod tests {
     use super::*;
 
-    const ROUTER: &str =
-        "node:\n  loopback_addresses: [\"198.51.100.1/32\", \"3fff::1/128\"]\nbgp_as: 64496\n";
+    const ROUTER: &str = "node:\n  loopback_addresses: [\"198.51.100.1/32\", \"3fff::1/128\"]\nbgp_as: 64496\n\
+                          bgp_peers: []\nospf_interfaces: []\ndirect_interfaces: []\nlearn: []\nannounce: []\n";
 
     fn metrics(listen: &str) -> Option<MetricsConfig> {
         Some(MetricsConfig {
@@ -148,7 +148,7 @@ mod tests {
         let awg = AwgDaemonConfig {
             mesh: sliplib_yaml::from_str(
                 "interface_prefix: mesh-\ninterfaces:\n  - {name: mesh-a, listen_port: 51820, addresses: [\"fe80::1/64\"], \
-                 private_key: \"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=\"}\n",
+                 private_key: \"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=\", obfuscation: {}, peers: []}\n",
             )
             .unwrap(),
             metrics: metrics("198.51.100.1:9586"),
@@ -183,16 +183,16 @@ mod tests {
                     .validate(),
             )
         };
-        let unnamed = awg(
-            "interface_prefix: mesh-\ninterfaces:\n  - {name: \"\", listen_port: 51820, addresses: [], \
-                           private_key: \"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=\"}\n",
+        let outside_prefix = awg(
+            "interface_prefix: mesh-\ninterfaces:\n  - {name: wan0, listen_port: 51820, addresses: [], \
+                           private_key: \"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=\", obfuscation: {}, peers: []}\n",
         );
         assert!(
             matches!(
-                unnamed.downcast_ref(),
-                Some(sliplib_config::awg::Invalid::EmptyInterfaceName)
+                outside_prefix.downcast_ref(),
+                Some(sliplib_config::awg::Invalid::OutsidePrefix { .. })
             ),
-            "{unnamed}"
+            "{outside_prefix}"
         );
         let as_zero = router(&ROUTER.replace("bgp_as: 64496", "bgp_as: 0"));
         assert!(

@@ -136,7 +136,7 @@ protocol ospf v3 mesh6 {
 protocol static ANNOUNCE {
     ipv4 { import all; };
 {%- for r in announce %}
-    route {{ r.net }} via "{{ router_loopback_iface }}";{% if r.label %} # {{ r.label }}{% endif %}
+    route {{ r.net }} via "{{ router_loopback_iface }}";
 {%- endfor %}
 }
 {%- endif %}

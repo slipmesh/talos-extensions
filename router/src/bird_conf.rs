@@ -20,15 +20,6 @@ pub struct RouterIdentity {
     pub ipv6_loopback: Ipv6Addr,
 }
 
-/// A BIRD `#` comment runs to the end of the line - an embedded newline breaks out of the comment
-/// into real config. `AnnounceRoute` labels are config-supplied, so strip line breaks before
-/// writing one into a comment.
-fn sanitize_comment(raw: &str) -> String {
-    raw.chars()
-        .map(|c| if c == '\n' || c == '\r' { ' ' } else { c })
-        .collect()
-}
-
 /// A BIRD protocol identifier (`ibgp6_<id>`) must be alphanumeric-plus-underscore and not start
 /// with a digit - `config::BgpPeerEntry::name` is a free-form config string, unlike the k8s
 /// original's `short_id` (hex digits only by construction from a `node_id`), so it needs
@@ -57,32 +48,9 @@ fn sanitize_protocol_id(raw: &str) -> String {
 
 /// A statically-declared range (`router.yaml`'s `announce`) to redistribute into the iBGP mesh,
 /// from one shared `ANNOUNCE` protocol.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Serialize, Clone, Debug, PartialEq)]
 pub struct AnnounceRoute {
     pub net: String,
-    pub label: String,
-}
-
-/// A `net`/sanitized-`label` pair - the view-model shape `bird.conf` actually iterates over for
-/// the `ANNOUNCE` block. Sanitization happens here, building the template's input,
-/// rather than in the template itself - `bird.conf` stays pure formatting, with zero
-/// string-safety logic for a template author to get wrong.
-#[derive(Serialize)]
-struct SanitizedRoute {
-    net: String,
-    label: String,
-}
-
-impl SanitizedRoute {
-    fn from_routes(routes: &[AnnounceRoute]) -> Vec<Self> {
-        routes
-            .iter()
-            .map(|r| Self {
-                net: r.net.clone(),
-                label: sanitize_comment(&r.label),
-            })
-            .collect()
-    }
 }
 
 /// BIRD's `interface` clause takes a name or a glob quoted; the pattern holds no `"` to break out.
@@ -196,7 +164,6 @@ pub fn render_config(template: &Template, cfg: &RouterConfig, values: &Values) -
         .iter()
         .map(|a| AnnounceRoute {
             net: a.net.0.to_string(),
-            label: a.label.clone().unwrap_or_default(),
         })
         .collect();
     let inputs = RenderInputs {
@@ -239,7 +206,7 @@ struct BirdConfigContext<'a> {
     router_loopback_iface: &'static str,
     ospf_interfaces: Vec<RenderedOspfIface>,
     bgp_peers: Vec<RenderedBgpPeer>,
-    announce: Vec<SanitizedRoute>,
+    announce: Vec<AnnounceRoute>,
     learn: Vec<String>,
     direct_interfaces: Vec<RenderedDirectIface>,
     bfd: Option<sliplib_config::router::BfdSettings>,
@@ -294,7 +261,7 @@ impl<'a> BirdConfigContext<'a> {
                 })
                 .collect(),
             bgp_peers: rendered_peers,
-            announce: SanitizedRoute::from_routes(inputs.announce),
+            announce: inputs.announce.to_vec(),
             learn: learn_patterns,
             bfd: inputs.bfd.cloned(),
             direct_interfaces,
@@ -320,7 +287,8 @@ mod tests {
     #[test]
     fn the_classes_and_vars_of_router_yaml_reach_the_template() {
         let text = "node:\n  loopback_addresses: [\"198.51.100.1/32\", \"3fff::1/128\"]\n\
-                    bgp_as: 64496\nclasses: {egress: {protocol: 152, table: 152}}\n\
+                    bgp_as: 64496\nbgp_peers: []\nospf_interfaces: []\ndirect_interfaces: []\nlearn: []\n\
+                    announce: []\nclasses: {egress: {protocol: 152, table: 152}}\n\
                     vars: {source: 203.0.113.0/26}\n";
         let cfg: RouterConfig = sliplib_yaml::from_str(text).unwrap();
         let values: Values = sliplib_yaml::from_str(text).unwrap();
@@ -345,7 +313,7 @@ ospf_interfaces: [mesh-*]
 direct_interfaces: [lan0, mesh-*, eth0.100]
 announce:
   - {net: 203.0.113.192/26}
-  - {net: 198.51.100.128/25, label: k8s-services}
+  - {net: 198.51.100.128/25}
 learn: [203.0.113.128/26]
 "#,
         )
@@ -361,7 +329,7 @@ learn: [203.0.113.128/26]
         assert!(out.contains("protocol bgp ibgp6_node_b {"));
         assert!(out.contains("neighbor 3fff::2 as 64496;"));
         assert!(out.contains("route 203.0.113.192/26 via \"router-lo\";\n"));
-        assert!(out.contains("route 198.51.100.128/25 via \"router-lo\"; # k8s-services\n"));
+        assert!(out.contains("route 198.51.100.128/25 via \"router-lo\";\n"));
         assert!(out.contains("if net ~ [ 203.0.113.128/26+ ] then accept;"));
         assert!(out.contains("interface \"mesh-*\" { type ptp; bfd on; };"));
         assert!(out.contains("min rx interval 300 ms;"));
@@ -380,7 +348,8 @@ learn: [203.0.113.128/26]
     fn reference_with(values: &str) -> String {
         let cfg: RouterConfig = sliplib_yaml::from_str(
             "node:\n  loopback_addresses: [\"198.51.100.1/32\", \"3fff::1/128\"]\n\
-             bgp_as: 64496\nbgp_peers:\n  - {name: node-b, address: \"3fff::2\"}\n",
+             bgp_as: 64496\nbgp_peers:\n  - {name: node-b, address: \"3fff::2\"}\n\
+             ospf_interfaces: []\ndirect_interfaces: []\nlearn: []\nannounce: []\n",
         )
         .unwrap();
         render_config(
@@ -484,7 +453,11 @@ learn: [203.0.113.128/26]
     /// does not.
     #[test]
     fn variables_are_the_fields_of_the_context() {
-        let bfd = sliplib_config::router::BfdSettings::default();
+        let bfd = sliplib_config::router::BfdSettings {
+            min_rx_ms: 300,
+            min_tx_ms: 300,
+            multiplier: 5,
+        };
         let mut inputs = RenderInputs {
             ospf_interfaces: &[],
             bgp_peers: &[],
@@ -563,7 +536,8 @@ learn: [203.0.113.128/26]
         let ifaces = patterns(&["mesh-*", "router-lo"]);
         let settings = sliplib_config::router::BfdSettings {
             min_rx_ms: 500,
-            ..Default::default()
+            min_tx_ms: 300,
+            multiplier: 5,
         };
         let mut with = inputs(&ifaces, &[], &[], &[]);
         with.bfd = Some(&settings);
@@ -597,7 +571,6 @@ learn: [203.0.113.128/26]
     fn render_kernel_export_filter_installs_announce_locally() {
         let announce = vec![AnnounceRoute {
             net: "203.0.113.192/26".to_string(),
-            label: "k8s-services".to_string(),
         }];
         let out = render(identity(), 64496, &inputs(&[], &[], &announce, &[])).unwrap();
         let kernel_block = out
@@ -666,15 +639,6 @@ learn: [203.0.113.128/26]
         assert!(conf.contains("if net ~ [ 203.0.113.128/26+ ] then accept;"));
         assert!(conf.contains("if source = RTS_INHERIT then accept;"));
         assert!(!conf.contains("learn no;"));
-    }
-
-    #[test]
-    fn comment_strips_embedded_newlines() {
-        assert_eq!(
-            sanitize_comment("legit label\nprotocol static evil { route 0.0.0.0/0 blackhole; }"),
-            "legit label protocol static evil { route 0.0.0.0/0 blackhole; }"
-        );
-        assert_eq!(sanitize_comment("plain label"), "plain label");
     }
 
     #[test]

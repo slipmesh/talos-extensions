@@ -88,9 +88,8 @@ needed. The same applies to `header_protection_key`.
 A peer with an `endpoint` is one this node dials, and after a time of silence it is sent a packet,
 so that a NAT on the way keeps the tunnel's mapping. `persistent_keepalive` on the peer sets that
 time in seconds: a number, or a range `lo-hi` that starts at 1 or above, from which the kernel
-module draws at every timer; `0` sends none. Left out, it is 25 on an interface that sets no
-obfuscation and `20-30` on one that sets any. A peer without an `endpoint` is only waited for and
-is sent none, whatever it sets.
+module draws at every timer; `0`, or leaving it out, sends none. `taloscfg` writes one for every
+peer with an `endpoint`, and none for a peer without one, which is only waited for.
 
 **Every AmneziaWG obfuscation parameter is exposed**, through 3.1. See
 `sliplib_config::Obfuscation`'s doc comment for the full field list and what each one does.
@@ -211,7 +210,7 @@ it:
 | `ospf_interfaces` | `{pattern, bfd}` each: the entry as an `interface` clause takes it, and whether BFD is asked for on it |
 | `bgp_peers` | `{protocol_id, address}` each |
 | `direct_interfaces` | `{protocol_id, pattern}` each |
-| `announce` | `{net, label}` each |
+| `announce` | `{net}` each |
 | `learn` | the `learn` CIDRs, each with BIRD's `+` |
 | `bfd` | `{min_rx_ms, min_tx_ms, multiplier}`, or none |
 | `classes` | the route classes by name: `protocol`; `table`, or none; `rules` by name, each `{priority, mark, lookup}`, `mark` as `{value, mask}` in `0x` form, or none, and `lookup` `main`, or none for the class's table. Empty without `classes` |
@@ -344,7 +343,7 @@ It only reads `slipmesh.yaml`. What writes into the file - its keys, its obfusca
 `mesh.interface_prefix` - is [`slipmesh`](https://github.com/slipmesh/sliplib#slipmesh), installed
 from the release assets of its repository or with `cargo install` from a checkout of it. Where the
 file lacks something `generate` needs, the refusal names the `slipmesh` command that writes it. A
-file of format version 1 is refused, naming the document that converts it.
+file of another format version is refused, naming its version.
 
 ### What it reads of `slipmesh.yaml`
 
