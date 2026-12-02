@@ -84,13 +84,10 @@ fn validate_router_template(template: &str, cfg: &RouterConfig, values: &Values)
 
 /// Refuses a firewall template that would fail on the node, rendered with each uplink in each of
 /// its states: none, as at boot; present; present with no address yet, as while IPv6 duplicate
-/// address detection runs. The interfaces stand in as their own names; the text is not kept.
+/// address detection runs. The text is not kept.
 fn validate_firewall_template(template: &str, values: &Values) -> Result<()> {
-    use nftables::template::{DEFAULT_ROUTE_IPV4, DEFAULT_ROUTE_IPV6, Uplink, Uplinks};
+    use nftables::template::{Uplink, Uplinks};
     let template = nftables::template::compile(template.to_owned())?;
-    let interfaces = [DEFAULT_ROUTE_IPV4, DEFAULT_ROUTE_IPV6]
-        .map(|name| (name, name.to_owned()))
-        .into();
     let states = |interface: &str, address: &str| {
         let uplink = |addresses: Vec<std::net::IpAddr>| {
             Some(Uplink {
@@ -104,13 +101,13 @@ fn validate_firewall_template(template: &str, values: &Values) -> Result<()> {
             uplink(Vec::new()),
         ]
     };
-    for ipv4 in states(DEFAULT_ROUTE_IPV4, "192.0.2.1") {
-        for ipv6 in states(DEFAULT_ROUTE_IPV6, "2001:db8::1") {
+    for ipv4 in states("eth0", "192.0.2.1") {
+        for ipv6 in states("eth1", "2001:db8::1") {
             let uplinks = Uplinks {
                 ipv4: ipv4.clone(),
                 ipv6,
             };
-            nftables::template::render(&template, &interfaces, &uplinks, values)?;
+            nftables::template::render(&template, &uplinks, values)?;
         }
     }
     Ok(())
@@ -562,7 +559,7 @@ content: "table inet x {{}}"
         let raw = format!(
             "{}---\nslipmesh: {{kind: vars, include: [b]}}\nsource: 203.0.113.64/26\n\
              ---\nslipmesh: {{kind: template, platform: talos}}\ndaemon: firewall\nbase: {BASE}\n\
-             content: \"oifname \\\"{{{{ defaultroute_interface_ipv4 }}}}\\\" {{{{ vars.source }}}}\\n\"\n",
+             content: \"{{{{ vars.source }}}}\\n\"\n",
             with_router_files(&[("", TEMPLATE)])
         );
         assert!(render_raw(&raw, "b").is_ok());
@@ -816,14 +813,10 @@ content: "table inet x {{}}"
                 with_router_files(&[("", TEMPLATE)])
             )
         };
-        let unguarded =
-            firewall("oifname \"{{ defaultroute_interface_ipv4 }}\" {{ vars.source }}\n");
+        let unguarded = firewall("{{ vars.source }}\n");
         let err = format!("{:#}", render_raw(&unguarded, "b").unwrap_err());
         assert!(err.contains("firewall template"), "{err}");
-        let guarded = firewall(
-            "oifname \"{{ defaultroute_interface_ipv6 }}\" \
-             {% if vars.source is defined %}{{ vars.source }}{% endif %}\n",
-        );
+        let guarded = firewall("{% if vars.source is defined %}{{ vars.source }}{% endif %}\n");
         render_raw(&guarded, "b").unwrap();
     }
 
