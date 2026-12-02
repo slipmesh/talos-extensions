@@ -10,7 +10,7 @@ their config.
 | `router` | `router` | on the node, as `ext-router` | renders BIRD config (OSPFv3 + iBGP), supervises `bird` |
 | `nftables` | `nftables` | on the node, as `ext-nftables` | applies an nftables ruleset and keeps it applied |
 | `taloscfg` | `slipmesh-taloscfg` | on your workstation | renders every `talos` node's patch from the files of `slipmesh.yaml` |
-| `common` | — | — | the daemons' config files, template loading, retries |
+| `common` | — | — | the daemons' config files and template loading |
 
 This repository produces plain binaries and nothing else. They ship in the
 `ghcr.io/slipmesh/talos-extensions` image with their `extension-services/` specs, and
@@ -265,14 +265,11 @@ still loaded.
 The template is the actual nftables syntax, fed to a vendored static `nft -f` almost unmodified.
 This binary only does two things to it:
 
-1. **Rendering** (`template.rs`, a minijinja template like `router`'s) with the values that can't
-   be known when the ruleset is written - currently `defaultroute_interface_ipv4`/
-   `defaultroute_interface_ipv6`, the interface of that family's default route in the main table -
-   and with `classes` and `vars` from `/etc/talos-extensions/firewall.yaml`, given as `router`
-   gives them. A missing file, or one that does not read, stops the daemon.
-   A template reading any other variable is refused before anything is applied. Only the variables
-   the template actually reads get resolved (and retried, bounded, if no default route exists yet).
-   These two are resolved once, at start.
+1. **Rendering** (`template.rs`, a minijinja template like `router`'s) with `uplink`, the values
+   that can't be known when the ruleset is written, and with `classes` and `vars` from
+   `/etc/talos-extensions/firewall.yaml`, given as `router` gives them. A missing file, or one that
+   does not read, stops the daemon. A template reading any other variable is refused before
+   anything is applied.
 
    `uplink` is always given, and nothing waits for it:
 

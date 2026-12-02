@@ -5,7 +5,6 @@
 use anyhow::Result;
 use common::template::{Template, VALUES, Values, ValuesContext};
 use serde::Serialize;
-use std::collections::HashMap;
 use std::net::IpAddr;
 
 /// A `configFiles` entry of its `ExtensionServiceConfig`.
@@ -18,8 +17,6 @@ pub const CONFIG_PATH: &str = "/etc/talos-extensions/firewall.yaml";
 /// The ruleset `taloscfg` writes into the patch of a node no `template` document reaches.
 pub const REFERENCE_TEMPLATE: &str = include_str!("../templates/nftables.conf.j2");
 
-pub const DEFAULT_ROUTE_IPV4: &str = "defaultroute_interface_ipv4";
-pub const DEFAULT_ROUTE_IPV6: &str = "defaultroute_interface_ipv6";
 pub const UPLINK: &str = "uplink";
 
 /// The interface of each family's default route and its addresses, `None` for a family without
@@ -36,40 +33,22 @@ pub struct Uplink {
     pub addresses: Vec<IpAddr>,
 }
 
-/// Compiles a ruleset template, refusing one that reads anything but the default-route
-/// interfaces, the [`Uplinks`] and the [`Values`].
+/// Compiles a ruleset template, refusing one that reads anything but the [`Uplinks`] and the
+/// [`Values`].
 pub fn compile(source: impl Into<String>) -> Result<Template> {
     let [classes, vars] = VALUES;
-    Template::new(
-        source,
-        &[
-            DEFAULT_ROUTE_IPV4,
-            DEFAULT_ROUTE_IPV6,
-            UPLINK,
-            classes,
-            vars,
-        ],
-    )
+    Template::new(source, &[UPLINK, classes, vars])
 }
 
 #[derive(Serialize)]
 struct RulesetContext<'a> {
-    #[serde(flatten)]
-    interfaces: &'a HashMap<&'a str, String>,
     uplink: &'a Uplinks,
     #[serde(flatten)]
     values: ValuesContext<'a>,
 }
 
-/// `interfaces` holds those of the default routes the template reads.
-pub fn render(
-    template: &Template,
-    interfaces: &HashMap<&str, String>,
-    uplink: &Uplinks,
-    values: &Values,
-) -> Result<String> {
+pub fn render(template: &Template, uplink: &Uplinks, values: &Values) -> Result<String> {
     template.render(RulesetContext {
-        interfaces,
         uplink,
         values: values.context(),
     })
@@ -97,7 +76,6 @@ mod tests {
     fn reference(uplinks: &Uplinks, values: &str) -> String {
         render(
             &compile(REFERENCE_TEMPLATE).unwrap(),
-            &HashMap::new(),
             uplinks,
             &sliplib_yaml::from_str(values).unwrap(),
         )
@@ -246,9 +224,9 @@ mod tests {
     }
 
     #[test]
-    fn a_ruleset_reads_the_classes_and_vars_beside_the_interfaces() {
+    fn a_ruleset_reads_the_classes_and_vars_beside_the_uplinks() {
         let template = compile(
-            "oifname \"{{ defaultroute_interface_ipv4 }}\" meta mark set \
+            "oifname \"{{ uplink.ipv4.interface }}\" meta mark set \
              {{ classes.egress.rules['uplink-replies'].mark.value }} ip saddr {{ vars.source }}\n",
         )
         .unwrap();
@@ -257,9 +235,8 @@ mod tests {
              {priority: 1000, mark: 0x100000/0x100000}}}}\nvars: {source: 203.0.113.0/26}\n",
         )
         .unwrap();
-        let interfaces = HashMap::from([(DEFAULT_ROUTE_IPV4, "eth0".to_owned())]);
         assert_eq!(
-            render(&template, &interfaces, &Uplinks::default(), &values).unwrap(),
+            render(&template, &uplinks(Some("eth0"), None), &values).unwrap(),
             "oifname \"eth0\" meta mark set 0x100000 ip saddr 203.0.113.0/26\n"
         );
     }
@@ -272,9 +249,7 @@ mod tests {
              {% endfor %}",
         )
         .unwrap();
-        let ruleset = |uplink: &Uplinks| {
-            render(&template, &HashMap::new(), uplink, &Values::default()).unwrap()
-        };
+        let ruleset = |uplink: &Uplinks| render(&template, uplink, &Values::default()).unwrap();
         let ipv4 = Uplink {
             interface: "eth0".to_owned(),
             addresses: vec!["192.0.2.5".parse().unwrap(), "192.0.2.6".parse().unwrap()],
@@ -296,19 +271,6 @@ mod tests {
         assert_eq!(
             ruleset(&both),
             "ipv4: eth0 192.0.2.5, 192.0.2.6\nipv6: eth1 2001:db8::5\n"
-        );
-    }
-
-    #[test]
-    fn both_families_can_be_filled_in() {
-        let template = compile(
-            "oifname \"{{ defaultroute_interface_ipv4 }}\"\noifname \"{{defaultroute_interface_ipv6}}\"\n",
-        )
-        .unwrap();
-        let values = HashMap::from([(DEFAULT_ROUTE_IPV4, "eth0"), (DEFAULT_ROUTE_IPV6, "eth1")]);
-        assert_eq!(
-            template.render(values).unwrap(),
-            "oifname \"eth0\"\noifname \"eth1\"\n"
         );
     }
 }

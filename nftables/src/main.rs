@@ -1,14 +1,9 @@
 use common::template::Values;
-use nftables::template::{
-    self, CONFIG_PATH, DEFAULT_ROUTE_IPV4, DEFAULT_ROUTE_IPV6, TEMPLATE_PATH,
-};
+use nftables::template::{self, CONFIG_PATH, TEMPLATE_PATH};
 use nftables::{follow, ruleset};
 
 use anyhow::{Context, Result};
-use sliplib_net::Family;
 use sliplib_net::route::{self as rt, RtClient};
-use std::collections::HashMap;
-use std::future::Future;
 use std::path::Path;
 use std::process::Stdio;
 use std::time::Duration;
@@ -16,10 +11,6 @@ use tokio::io::{AsyncBufReadExt, BufReader};
 use tokio::process::Command;
 use tokio::sync::Mutex;
 
-/// Tries of a default-route lookup at start: network bring-up on the node is not synchronized with
-/// `depends: [{configuration: true}]`, but a route that never appears is a configuration problem.
-const DEFAULT_ROUTE_TRIES: u32 = 10;
-const DEFAULT_ROUTE_RETRY_INTERVAL: Duration = Duration::from_secs(2);
 /// Inside the 10 s Talos waits after SIGTERM before it sends SIGKILL.
 const SHUTDOWN_TIMEOUT: Duration = Duration::from_secs(5);
 
@@ -44,29 +35,15 @@ async fn run() -> Result<()> {
     let values = Values::read(Path::new(CONFIG_PATH))?;
     let template = common::template::load(TEMPLATE_PATH, template::compile).await?;
 
-    let referenced = template.variables();
-    tracing::info!(variables = ?referenced, "starting nftables ruleset apply");
+    tracing::info!(variables = ?template.variables(), "starting nftables ruleset apply");
 
     let rt = RtClient::connect().context("failed to open rtnetlink socket")?;
-
-    // Only resolve (and retry on) whichever values this particular ruleset reads - a node with no
-    // IPv6 default route shouldn't fail to apply a ruleset that never mentions
-    // `defaultroute_interface_ipv6`, and vice versa.
-    let mut interfaces: HashMap<&str, String> = HashMap::new();
-    if referenced.contains(DEFAULT_ROUTE_IPV4) {
-        let iface = default_iface("IPv4", || interface_of(&rt, Family::Ipv4)).await?;
-        interfaces.insert(DEFAULT_ROUTE_IPV4, iface);
-    }
-    if referenced.contains(DEFAULT_ROUTE_IPV6) {
-        let iface = default_iface("IPv6", || interface_of(&rt, Family::Ipv6)).await?;
-        interfaces.insert(DEFAULT_ROUTE_IPV6, iface);
-    }
 
     // Before the lookup, so that no change between the two goes unseen.
     let changes = rt::link_route_and_address_changes()?;
     let uplinks = follow::lookup(&rt).await?;
     tracing::info!(?uplinks, "uplinks");
-    let rendered = template::render(&template, &interfaces, &uplinks, &values)?;
+    let rendered = template::render(&template, &uplinks, &values)?;
     ruleset::apply(&rendered).await?;
 
     let in_force = Mutex::new(rendered);
@@ -76,7 +53,7 @@ async fn run() -> Result<()> {
         || follow::lookup(&rt),
         |uplinks| {
             tracing::info!(?uplinks, "uplinks changed");
-            let rendered = template::render(&template, &interfaces, uplinks, &values);
+            let rendered = template::render(&template, uplinks, &values);
             let in_force = &in_force;
             async move { ruleset::replace(in_force, rendered?).await }
         },
@@ -85,29 +62,6 @@ async fn run() -> Result<()> {
         result = follow => result,
         result = watchdog(&in_force) => result,
     }
-}
-
-/// The interface of `family`'s default route.
-async fn interface_of(rt: &RtClient, family: Family) -> Result<Option<String>> {
-    Ok(rt.uplink(family).await?.map(|(interface, _)| interface))
-}
-
-/// The interface of the `family` default route, which `lookup` finds.
-async fn default_iface<Fut>(family: &str, lookup: impl Fn() -> Fut) -> Result<String>
-where
-    Fut: Future<Output = Result<Option<String>>>,
-{
-    common::retry::retry(
-        &format!("the {family} default route lookup"),
-        DEFAULT_ROUTE_TRIES,
-        DEFAULT_ROUTE_RETRY_INTERVAL,
-        || async {
-            lookup()
-                .await?
-                .with_context(|| format!("no {family} default route"))
-        },
-    )
-    .await
 }
 
 /// Watches for our own tables disappearing and reapplies the ruleset in force when they do - see
@@ -174,16 +128,5 @@ async fn watchdog(in_force: &Mutex<String>) -> Result<()> {
             }
         }
         let _ = monitor.wait().await;
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[tokio::test]
-    async fn the_default_route_interface_is_the_one_its_lookup_finds() {
-        let found = default_iface("IPv4", || async { Ok(Some("eth9".to_owned())) }).await;
-        assert_eq!(found.unwrap(), "eth9");
     }
 }
