@@ -211,7 +211,7 @@ it:
 | `ospf_interfaces` | `{pattern, bfd}` each: the entry as an `interface` clause takes it, and whether BFD is asked for on it |
 | `bgp_peers` | `{protocol_id, address}` each |
 | `direct_interfaces` | `{protocol_id, pattern}` each |
-| `announce` | `{net, label}` each |
+| `announce` | `{net}` each |
 | `learn` | the `learn` CIDRs, each with BIRD's `+` |
 | `bfd` | `{min_rx_ms, min_tx_ms, multiplier}`, or none |
 | `classes` | the route classes by name: `protocol`; `table`, or none; `rules` by name, each `{priority, mark, lookup}`, `mark` as `{value, mask}` in `0x` form, or none, and `lookup` `main`, or none for the class's table. Empty without `classes` |
@@ -347,7 +347,7 @@ It only reads `slipmesh.yaml`. What writes into the file - its keys, its obfusca
 `mesh.interface_prefix` - is [`slipmesh`](https://github.com/slipmesh/sliplib#slipmesh), installed
 from the release assets of its repository or with `cargo install` from a checkout of it. Where the
 file lacks something `generate` needs, the refusal names the `slipmesh` command that writes it. A
-file of format version 1 is refused, naming the document that converts it.
+file of another format version is refused, naming its version.
 
 ### What it reads of `slipmesh.yaml`
 
