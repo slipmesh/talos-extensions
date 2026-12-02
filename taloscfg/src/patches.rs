@@ -358,14 +358,14 @@ nodes:
 
     #[test]
     fn a_patch_setting_a_generated_annotation_is_refused_whatever_else_is_merged() {
-        let nulled = kube_node_config("", "{slipmesh.net/endpoint: null}");
+        let nulled = kube_node_config("", "{slipmesh.net/mesh_mtu: null}");
         let alone = error(&[NETWORK, &nulled]);
         let other = kube_node_config("  include: [node-a]\n", "{example.com/role: edge}");
         let merged = error(&[NETWORK, &other, &nulled]);
         for err in [alone, merged] {
             assert!(
                 err.contains("`kind: patch` document at line")
-                    && err.contains("slipmesh.net/endpoint"),
+                    && err.contains("slipmesh.net/mesh_mtu"),
                 "{err}"
             );
         }

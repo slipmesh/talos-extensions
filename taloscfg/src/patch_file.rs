@@ -271,16 +271,11 @@ fn render_node(
         nftables_config_files(&templates.firewall, &values, nftables_added)?,
     )?);
 
-    let node = network.node(host)?;
     let patches = publish_annotations(
         patches,
         crate::annotations::for_node(&crate::annotations::Values {
             interface_prefix: network.interface_prefix(),
             classes: &network.network().routing.classes,
-            endpoint: node
-                .underlay()
-                .and_then(|underlay| underlay.endpoint.as_ref())
-                .map(|endpoint| endpoint.host()),
             mesh_mtu: sliplib_mesh::mtu::mesh_mtu(network)?,
         }),
     );
@@ -449,7 +444,7 @@ content: "table inet x {{}}"
         assert_eq!(configs.len(), 1, "{configs:?}");
         assert_eq!(configs[0]["apiVersion"], "v1alpha1");
         let annotations = &configs[0]["annotations"];
-        assert_eq!(annotations["slipmesh.net/endpoint"], "192.0.2.10");
+        assert_eq!(annotations.get("slipmesh.net/endpoint"), None);
         assert_eq!(annotations["slipmesh.net/interface_prefix.mesh"], "mesh-");
         assert_eq!(annotations["slipmesh.net/route_proto_id.egress"], "152");
         assert_eq!(annotations["slipmesh.net/mesh_mtu"], "1440");
@@ -470,15 +465,15 @@ content: "table inet x {{}}"
         assert_eq!(configs[0]["nodeIP"]["validSubnets"][0], "192.0.2.0/24");
         assert_eq!(configs[0]["annotations"]["example.com/rack"], "r1");
         assert_eq!(
-            configs[0]["annotations"]["slipmesh.net/endpoint"],
-            "192.0.2.10"
+            configs[0]["annotations"]["slipmesh.net/interface_prefix.mesh"],
+            "mesh-"
         );
 
         let unset = raw.replace("annotations:\n  example.com/rack: r1\n", "annotations:\n");
         let configs = kube_node_configs(&render_raw(&unset, "a").unwrap());
         assert_eq!(
-            configs[0]["annotations"]["slipmesh.net/endpoint"],
-            "192.0.2.10"
+            configs[0]["annotations"]["slipmesh.net/interface_prefix.mesh"],
+            "mesh-"
         );
     }
 
