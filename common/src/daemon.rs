@@ -183,16 +183,16 @@ mod tests {
                     .validate(),
             )
         };
-        let unnamed = awg(
+        let outside_prefix = awg(
             "interface_prefix: mesh-\ninterfaces:\n  - {name: wan0, listen_port: 51820, addresses: [], \
                            private_key: \"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=\", obfuscation: {}, peers: []}\n",
         );
         assert!(
             matches!(
-                unnamed.downcast_ref(),
+                outside_prefix.downcast_ref(),
                 Some(sliplib_config::awg::Invalid::OutsidePrefix { .. })
             ),
-            "{unnamed}"
+            "{outside_prefix}"
         );
         let as_zero = router(&ROUTER.replace("bgp_as: 64496", "bgp_as: 0"));
         assert!(

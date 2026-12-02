@@ -88,9 +88,8 @@ needed. The same applies to `header_protection_key`.
 A peer with an `endpoint` is one this node dials, and after a time of silence it is sent a packet,
 so that a NAT on the way keeps the tunnel's mapping. `persistent_keepalive` on the peer sets that
 time in seconds: a number, or a range `lo-hi` that starts at 1 or above, from which the kernel
-module draws at every timer; `0` sends none. Left out, it is 25 on an interface that sets no
-obfuscation and `20-30` on one that sets any. A peer without an `endpoint` is only waited for and
-is sent none, whatever it sets.
+module draws at every timer; `0`, or leaving it out, sends none. `taloscfg` writes one for every
+peer with an `endpoint`, and none for a peer without one, which is only waited for.
 
 **Every AmneziaWG obfuscation parameter is exposed**, through 3.1. See
 `sliplib_config::Obfuscation`'s doc comment for the full field list and what each one does.
