@@ -6,7 +6,7 @@ use std::path::Path;
 use std::process::Command;
 
 #[test]
-fn a_start_without_rust_log_logs_the_version_then_fails_on_a_missing_template() {
+fn a_start_without_rust_log_logs_the_version_then_fails_on_a_missing_config_file() {
     for path in [CONFIG_PATH, TEMPLATE_PATH] {
         assert!(!Path::new(path).exists(), "{path} exists on this host");
     }
@@ -20,9 +20,7 @@ fn a_start_without_rust_log_logs_the_version_then_fails_on_a_missing_template() 
     let version_line = concat!("nftables ", env!("CARGO_PKG_VERSION"));
     assert!(log.contains(version_line), "{log}");
     assert!(
-        log.contains(&format!(
-            "failed to read template {TEMPLATE_PATH}: No such file or directory"
-        )),
+        log.contains(&format!("reading {CONFIG_PATH}: No such file or directory")),
         "{log}"
     );
 }

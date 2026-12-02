@@ -269,7 +269,7 @@ This binary only does two things to it:
    be known when the ruleset is written - currently `defaultroute_interface_ipv4`/
    `defaultroute_interface_ipv6`, the interface of that family's default route in the main table -
    and with `classes` and `vars` from `/etc/talos-extensions/firewall.yaml`, given as `router`
-   gives them. Without that file both are empty; a file there that does not read stops the daemon.
+   gives them. A missing file, or one that does not read, stops the daemon.
    A template reading any other variable is refused before anything is applied. Only the variables
    the template actually reads get resolved (and retried, bounded, if no default route exists yet).
    These two are resolved once, at start.

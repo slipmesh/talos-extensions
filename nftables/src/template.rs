@@ -7,7 +7,6 @@ use common::template::{Template, VALUES, Values, ValuesContext};
 use serde::Serialize;
 use std::collections::HashMap;
 use std::net::IpAddr;
-use std::path::Path;
 
 /// A `configFiles` entry of its `ExtensionServiceConfig`.
 pub const TEMPLATE_PATH: &str = "/etc/talos-extensions/nftables.conf.j2";
@@ -51,14 +50,6 @@ pub fn compile(source: impl Into<String>) -> Result<Template> {
             vars,
         ],
     )
-}
-
-/// Empty without the file.
-pub fn read_values(path: &Path) -> Result<Values> {
-    match std::fs::metadata(path) {
-        Err(absent) if absent.kind() == std::io::ErrorKind::NotFound => Ok(Values::default()),
-        _ => Values::read(path),
-    }
 }
 
 #[derive(Serialize)]
@@ -306,20 +297,6 @@ mod tests {
             ruleset(&both),
             "ipv4: eth0 192.0.2.5, 192.0.2.6\nipv6: eth1 2001:db8::5\n"
         );
-    }
-
-    #[test]
-    fn without_its_config_file_the_firewall_has_no_classes_and_no_vars() {
-        let dir = tempfile::tempdir().unwrap();
-        let absent = dir.path().join("firewall.yaml");
-        assert_eq!(read_values(&absent).unwrap(), Values::default());
-        std::fs::write(&absent, "vars: {a: 1}\n").unwrap();
-        assert_eq!(
-            read_values(&absent).unwrap().vars,
-            sliplib_yaml::from_str("{a: 1}").unwrap()
-        );
-        assert!(read_values(dir.path()).is_err());
-        assert!(read_values(&absent.join("under-a-file")).is_err());
     }
 
     #[test]

@@ -1,3 +1,4 @@
+use common::template::Values;
 use nftables::template::{
     self, CONFIG_PATH, DEFAULT_ROUTE_IPV4, DEFAULT_ROUTE_IPV6, TEMPLATE_PATH,
 };
@@ -40,7 +41,7 @@ async fn main() -> Result<()> {
 }
 
 async fn run() -> Result<()> {
-    let values = template::read_values(Path::new(CONFIG_PATH))?;
+    let values = Values::read(Path::new(CONFIG_PATH))?;
     let template = common::template::load(TEMPLATE_PATH, template::compile).await?;
 
     let referenced = template.variables();

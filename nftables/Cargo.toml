@@ -31,7 +31,6 @@ sliplib-runtime.workspace = true
 [dev-dependencies]
 sliplib-net = { workspace = true, features = ["netlink", "testing"] }
 sliplib-yaml.workspace = true
-tempfile.workspace = true
 tokio = { workspace = true, features = ["test-util"] }
 
 [features]
