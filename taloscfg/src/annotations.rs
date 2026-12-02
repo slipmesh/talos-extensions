@@ -6,9 +6,7 @@
 //! value no longer given is taken off the Node.
 
 use crate::talos::table_name;
-use sliplib_config::annotations::{
-    ENDPOINT, INTERFACE_PREFIX_MESH, MESH_MTU, route_proto_id, route_table,
-};
+use sliplib_config::annotations::{INTERFACE_PREFIX_MESH, MESH_MTU, route_proto_id, route_table};
 use sliplib_config::v2::{ClassName, Map, network::Class};
 use sliplib_yaml::Mapping;
 use std::borrow::Borrow;
@@ -21,8 +19,6 @@ pub struct Values<'a> {
     pub interface_prefix: &'a str,
     /// Each route class by its name, with its protocol number and table, in the order written.
     pub classes: &'a Map<ClassName, Class>,
-    /// The node's endpoint as the files give it: an address or a name.
-    pub endpoint: Option<&'a str>,
     /// The one MTU of every mesh interface: the largest at which a full-size packet crosses every
     /// link's underlay unfragmented.
     pub mesh_mtu: Option<u32>,
@@ -43,16 +39,13 @@ pub fn for_node(values: &Values) -> Mapping {
             (route_table(name.borrow()), Some(table_name(class.table))),
         ]
     });
-    let rest = [
-        (ENDPOINT.to_owned(), values.endpoint.map(str::to_owned)),
-        (
-            MESH_MTU.to_owned(),
-            values.mesh_mtu.map(|mtu| mtu.to_string()),
-        ),
-    ];
+    let mtu = (
+        MESH_MTU.to_owned(),
+        values.mesh_mtu.map(|mtu| mtu.to_string()),
+    );
     std::iter::once(prefix)
         .chain(classes)
-        .chain(rest)
+        .chain(std::iter::once(mtu))
         .filter_map(|(key, value)| Some((key.into(), value?.into())))
         .collect()
 }
@@ -81,7 +74,6 @@ mod tests {
                 Values {
                     interface_prefix: "wg-",
                     classes: &classes,
-                    endpoint: Some("node-a.example.com"),
                     mesh_mtu: Some(1420),
                 },
                 vec![
@@ -90,7 +82,6 @@ mod tests {
                     ("slipmesh.net/route_table.transit", "main"),
                     ("slipmesh.net/route_proto_id.egress", "152"),
                     ("slipmesh.net/route_table.egress", "152"),
-                    ("slipmesh.net/endpoint", "node-a.example.com"),
                     ("slipmesh.net/mesh_mtu", "1420"),
                 ],
             ),
@@ -98,7 +89,6 @@ mod tests {
                 Values {
                     interface_prefix: "mesh-",
                     classes: &none,
-                    endpoint: None,
                     mesh_mtu: None,
                 },
                 vec![("slipmesh.net/interface_prefix.mesh", "mesh-")],
