@@ -29,8 +29,8 @@ sliplib-yaml.workspace = true
 sha2 = "0.11.2"
 similar = "3.2.1"
 thiserror.workspace = true
-anstream = "1.0.0"
-anstyle = "1.0.14"
+anstream = "1.0.1"
+anstyle = "1.0.15"
 
 [dev-dependencies]
 tempfile.workspace = true
