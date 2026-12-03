@@ -23,13 +23,13 @@ common.workspace = true
 nftables.workspace = true
 router.workspace = true
 serde.workspace = true
-sha2 = "0.11.1"
+sha2 = "0.11.3"
 similar = "3.2.1"
 x25519-dalek = { version = "3.0.0", features = ["static_secrets", "getrandom"] }
 rand = "0.10.4"
 yaml_serde.workspace = true
 qrcode.workspace = true
-anstream = "1.0.0"
-anstyle = "1.0.14"
+anstream = "1.0.1"
+anstyle = "1.0.15"
 yaml-rt.workspace = true
 atomic-write-file = "0.3.1"
