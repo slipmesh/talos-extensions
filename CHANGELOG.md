@@ -5,6 +5,13 @@ All notable changes to this project will be documented in this file.
 This project adheres to [Keep a Changelog](https://keepachangelog.com/en/1.0.0/)
 and follows [Semantic Versioning](https://semver.org/).
 
+## [1.15.0-beta.0+sm.10] - 2026-12-03
+
+### Breaking changes 💥
+
+- Rename the awg daemon to mesh (#200)
+- Rename the nftables daemon to firewall (#201)
+
 ## [1.15.0-beta.0+sm.9] - 2026-12-03
 
 ### Breaking changes 💥
