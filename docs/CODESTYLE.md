@@ -13,12 +13,12 @@ The commands are in the README's [Development](../README.md#development) section
 
 ## Layout
 
-- One crate per daemon (`awg`, `router`, `nftables`) and one for the generator (`taloscfg`, binary
+- One crate per daemon (`mesh`, `router`, `nftables`) and one for the generator (`taloscfg`, binary
   `slipmesh-taloscfg`), each a library and its binary. `common` holds what more than one crate
   uses; links, routes, AmneziaWG and `nft` come from sliplib (`sliplib-net`, `sliplib-awg`).
 - `router` and `nftables` have a `runtime` feature, on by default, and `[workspace.dependencies]`
   takes both with `default-features = false`: `taloscfg`, which needs the config types and the
-  template checks, builds off Linux. `awg` is netlink-only.
+  template checks, builds off Linux. `mesh` is netlink-only.
 - Tests sit in a `#[cfg(test)] mod tests` at the end of the file they test; tests that run a
   binary sit in its crate's `tests/`.
 

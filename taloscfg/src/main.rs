@@ -1,4 +1,4 @@
-//! `generate`: reads the files of `slipmesh.yaml`, computes every target node's `awg`/`router`
+//! `generate`: reads the files of `slipmesh.yaml`, computes every target node's `mesh`/`router`
 //! config through `sliplib-mesh`, which checks each the way the daemon would, and writes
 //! `patches/<node>.yaml`: the `patch` documents aimed at that node, then the generated
 //! `ExtensionServiceConfig` documents and routing rules. It only reads the files: what they lack is
@@ -22,7 +22,7 @@ use taloscfg::{defaults, patch_file, patches};
     name = env!("CARGO_BIN_NAME"),
     bin_name = env!("CARGO_BIN_NAME"),
     version,
-    about = "Generates Talos machine-config patches for awg/router/nftables from the files of slipmesh.yaml"
+    about = "Generates Talos machine-config patches for mesh/router/nftables from the files of slipmesh.yaml"
 )]
 struct Cli {
     #[command(subcommand)]

@@ -11,7 +11,7 @@ use tokio::process::Command;
 
 /// Relative to this service's own entrypoint directory: the extension stages `bird` in
 /// `/usr/local/lib/containers/router/` beside this binary, the same convention
-/// `extension-services/awg.yaml`'s `container.entrypoint: ./awg` uses for itself.
+/// `extension-services/mesh.yaml`'s `container.entrypoint: ./mesh` uses for itself.
 const BIRD_BIN: &str = "./bird";
 
 /// `/run` is writable regardless of `extension-services/router.yaml`'s `writeableRootfs: false`
@@ -60,7 +60,7 @@ async fn run(shutdown: Shutdown) -> Result<()> {
         ));
     }
 
-    // `router` treats "bird exited" as its own fatal condition, the same way `awg` treats any
+    // `router` treats "bird exited" as its own fatal condition, the same way `mesh` treats any
     // exit from its handshake loop as fatal: `extension-services/router.yaml`'s `restart: always`
     // is what actually recovers from this, by restarting the whole container (both processes,
     // fresh) - there's no separate in-process supervision/restart-just-bird logic here on purpose.

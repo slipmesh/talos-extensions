@@ -1,5 +1,5 @@
-use awg::{gc, metrics};
-use common::daemon::{AWG_CONFIG_PATH, AwgDaemonConfig, MetricsConfig};
+use common::daemon::{MESH_CONFIG_PATH, MeshDaemonConfig, MetricsConfig};
+use mesh::{gc, metrics};
 use sliplib_awg::genl::AwgClient;
 use sliplib_awg::handshake;
 use sliplib_awg::interface;
@@ -21,7 +21,7 @@ async fn main() -> Result<()> {
     tracing::info!("{} {}", env!("CARGO_BIN_NAME"), env!("CARGO_PKG_VERSION"));
     // Nothing to wind down: the interfaces and peers stay as they are, so a restart does not take
     // the mesh down.
-    sliplib_runtime::serve("awg", SHUTDOWN_TIMEOUT, async |shutdown| {
+    sliplib_runtime::serve("mesh", SHUTDOWN_TIMEOUT, async |shutdown| {
         tokio::select! {
             result = run() => result,
             () = shutdown.requested() => {
@@ -34,12 +34,12 @@ async fn main() -> Result<()> {
 }
 
 async fn run() -> Result<()> {
-    let daemon = AwgDaemonConfig::read(Path::new(AWG_CONFIG_PATH))
+    let daemon = MeshDaemonConfig::read(Path::new(MESH_CONFIG_PATH))
         .context("failed to read the config file")?;
     daemon.validate().context("config validation failed")?;
     let cfg = Arc::new(daemon.mesh);
 
-    tracing::info!(interfaces = cfg.interfaces.len(), "starting awg");
+    tracing::info!(interfaces = cfg.interfaces.len(), "starting mesh");
 
     let rt = RtClient::connect().context("failed to open rtnetlink socket")?;
     let mut awg = AwgClient::connect().context("failed to open genetlink socket")?;

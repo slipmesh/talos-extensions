@@ -4,12 +4,12 @@
 # target/<TARGETARCH>/release/.
 FROM scratch
 ARG TARGETARCH
-COPY target/${TARGETARCH}/release/awg \
+COPY target/${TARGETARCH}/release/mesh \
      target/${TARGETARCH}/release/router \
      target/${TARGETARCH}/release/nftables \
      target/${TARGETARCH}/release/slipmesh-taloscfg \
      /usr/local/bin/
-COPY extension-services/awg.yaml \
+COPY extension-services/mesh.yaml \
      extension-services/router.yaml \
      extension-services/nftables.yaml \
      /usr/local/etc/containers/

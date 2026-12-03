@@ -43,8 +43,6 @@ pub type Dumps = BTreeMap<String, Option<HashMap<String, PeerStats>>>;
 #[derive(Clone, Debug, Hash, PartialEq, Eq, EncodeLabelSet)]
 struct PeerLabels {
     interface: String,
-    /// Always [`KIND`].
-    kind: String,
     /// The peer's base64 public key. Public keys are not secret; private keys never appear here or
     /// anywhere else in this output.
     peer: String,
@@ -53,12 +51,6 @@ struct PeerLabels {
     /// simply reads as "no name", and Prometheus considers the resulting series identical to one
     /// carrying no `peer_name` at all.
     peer_name: String,
-}
-
-#[derive(Clone, Debug, Hash, PartialEq, Eq, EncodeLabelSet)]
-struct InterfaceKindLabels {
-    interface: String,
-    kind: String,
 }
 
 #[derive(Clone, Debug, Hash, PartialEq, Eq, EncodeLabelSet)]
@@ -72,9 +64,6 @@ struct BuildLabels {
     version: String,
 }
 
-/// The `kind` of every peer: the cluster's alerts and dashboards select on it.
-const KIND: &str = "mesh";
-
 /// The whole exposition, from the config (labels) and the dump (values). Pure: everything that can
 /// be got wrong here is got wrong without a kernel in the room.
 pub fn render(cfg: &AwgConfig, dumps: &Dumps) -> Result<String> {
@@ -83,7 +72,7 @@ pub fn render(cfg: &AwgConfig, dumps: &Dumps) -> Result<String> {
     let build_info = Family::<BuildLabels, Gauge>::default();
     build_info
         .get_or_create(&BuildLabels {
-            component: "awg".to_string(),
+            component: "mesh".to_string(),
             version: env!("CARGO_PKG_VERSION").to_string(),
         })
         .set(1);
@@ -93,12 +82,12 @@ pub fn render(cfg: &AwgConfig, dumps: &Dumps) -> Result<String> {
         build_info,
     );
 
-    let awg = registry.sub_registry_with_prefix("awg");
+    let mesh = registry.sub_registry_with_prefix("mesh");
 
     let last_handshake = Family::<PeerLabels, Gauge>::default();
     let rx_bytes = Family::<PeerLabels, Counter>::default();
     let tx_bytes = Family::<PeerLabels, Counter>::default();
-    let interface_peers = Family::<InterfaceKindLabels, Gauge>::default();
+    let interface_peers = Family::<InterfaceLabels, Gauge>::default();
     let dump_ok = Family::<InterfaceLabels, Gauge>::default();
 
     for iface in &cfg.interfaces {
@@ -112,14 +101,12 @@ pub fn render(cfg: &AwgConfig, dumps: &Dumps) -> Result<String> {
         for peer in &iface.peers {
             let labels = PeerLabels {
                 interface: iface.name.clone(),
-                kind: KIND.to_string(),
                 peer: peer.public_key.clone(),
                 peer_name: peer.name.clone().unwrap_or_default(),
             };
             interface_peers
-                .get_or_create(&InterfaceKindLabels {
+                .get_or_create(&InterfaceLabels {
                     interface: iface.name.clone(),
-                    kind: KIND.to_string(),
                 })
                 .inc();
 
@@ -140,19 +127,19 @@ pub fn render(cfg: &AwgConfig, dumps: &Dumps) -> Result<String> {
         }
     }
 
-    awg.register(
+    mesh.register(
         "peer_last_handshake_seconds",
         "Unix time of a peer's last completed handshake",
         last_handshake,
     );
-    awg.register("peer_rx_bytes", "Bytes received from a peer", rx_bytes);
-    awg.register("peer_tx_bytes", "Bytes sent to a peer", tx_bytes);
-    awg.register(
+    mesh.register("peer_rx_bytes", "Bytes received from a peer", rx_bytes);
+    mesh.register("peer_tx_bytes", "Bytes sent to a peer", tx_bytes);
+    mesh.register(
         "interface_peers",
         "Peers this interface is configured with",
         interface_peers,
     );
-    awg.register(
+    mesh.register(
         "interface_dump_ok",
         "Whether this scrape could read the interface from the kernel",
         dump_ok,
@@ -330,18 +317,15 @@ mod tests {
     }
 
     #[test]
-    fn a_peer_is_labelled_mesh_and_with_its_name() {
+    fn a_peer_is_labelled_with_its_name_and_no_kind() {
         let out = render(
             &config(),
             &dumps(Some(stats(NOW - 10, 1, 2)), Some(stats(NOW - 10, 3, 4))),
         )
         .unwrap();
-        let handshakes = series(&out, "slipmesh_awg_peer_last_handshake_seconds{");
+        let handshakes = series(&out, "slipmesh_mesh_peer_last_handshake_seconds{");
         assert_eq!(handshakes.len(), 2, "{out}");
-        assert!(
-            handshakes.iter().all(|l| l.contains("kind=\"mesh\"")),
-            "{out}"
-        );
+        assert!(!out.contains("kind="), "{out}");
         // A base64 public key is unreadable on a dashboard; the name is what a human picks a
         // series by. It never decides anything - the key stays the identity.
         assert!(out.contains("peer_name=\"node-a\""), "{out}");
@@ -356,7 +340,7 @@ mod tests {
         )
         .unwrap();
         assert!(
-            !series(&out, "slipmesh_awg_peer_last_handshake_seconds{")
+            !series(&out, "slipmesh_mesh_peer_last_handshake_seconds{")
                 .iter()
                 .any(|l| l.contains("mesh-node-a")),
             "{out}"
@@ -368,7 +352,7 @@ mod tests {
         let mut d = dumps(Some(stats(NOW - 10, 1, 2)), Some(stats(NOW - 10, 3, 4)));
         d.insert("mesh-node-a".to_string(), None);
         let out = render(&config(), &d).unwrap();
-        let ok = series(&out, "slipmesh_awg_interface_dump_ok{");
+        let ok = series(&out, "slipmesh_mesh_interface_dump_ok{");
         assert!(
             ok.iter()
                 .any(|l| l.contains("mesh-node-a") && l.ends_with(" 0")),
@@ -380,7 +364,7 @@ mod tests {
             "{out}"
         );
         assert!(
-            series(&out, "slipmesh_awg_peer_rx_bytes_total{")
+            series(&out, "slipmesh_mesh_peer_rx_bytes_total{")
                 .iter()
                 .any(|l| l.contains("mesh-node-b")),
             "{out}"
@@ -390,11 +374,11 @@ mod tests {
     #[test]
     fn interface_peers_counts_what_the_config_declares() {
         let out = render(&config(), &dumps(None, None)).unwrap();
-        let counts = series(&out, "slipmesh_awg_interface_peers{");
+        let counts = series(&out, "slipmesh_mesh_interface_peers{");
         assert!(
-            counts.iter().any(|l| l.contains("mesh-node-a")
-                && l.contains("kind=\"mesh\"")
-                && l.ends_with(" 1")),
+            counts
+                .iter()
+                .any(|l| l.contains("mesh-node-a") && l.ends_with(" 1")),
             "{out}"
         );
     }
@@ -403,17 +387,17 @@ mod tests {
     fn byte_counters_come_through_as_counters() {
         let out = render(&config(), &dumps(Some(stats(NOW - 10, 4096, 2048)), None)).unwrap();
         assert!(
-            out.contains("# TYPE slipmesh_awg_peer_rx_bytes counter"),
+            out.contains("# TYPE slipmesh_mesh_peer_rx_bytes counter"),
             "{out}"
         );
         assert!(
-            series(&out, "slipmesh_awg_peer_rx_bytes_total{")
+            series(&out, "slipmesh_mesh_peer_rx_bytes_total{")
                 .iter()
                 .any(|l| l.ends_with(" 4096")),
             "{out}"
         );
         assert!(
-            series(&out, "slipmesh_awg_peer_tx_bytes_total{")
+            series(&out, "slipmesh_mesh_peer_tx_bytes_total{")
                 .iter()
                 .any(|l| l.ends_with(" 2048")),
             "{out}"
@@ -423,6 +407,6 @@ mod tests {
     #[test]
     fn build_info_is_reported() {
         let out = render(&config(), &dumps(None, None)).unwrap();
-        assert!(out.contains("component=\"awg\""), "{out}");
+        assert!(out.contains("component=\"mesh\""), "{out}");
     }
 }

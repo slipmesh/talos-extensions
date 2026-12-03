@@ -1,5 +1,5 @@
 [package]
-name = "awg"
+name = "mesh"
 version.workspace = true
 edition.workspace = true
 authors.workspace = true
@@ -9,7 +9,7 @@ publish.workspace = true
 description = "Talos extension service: converges AmneziaWG mesh interfaces from a static config file"
 
 [[bin]]
-name = "awg"
+name = "mesh"
 path = "src/main.rs"
 
 [dependencies]

@@ -1,6 +1,6 @@
-name: awg
+name: mesh
 container:
-  entrypoint: ./awg
+  entrypoint: ./mesh
   security:
     writeableRootfs: false
     writeableSysfs: false

@@ -1,6 +1,6 @@
 exclude_re = [
     # The netlink calls over `stale`, which its test pins.
-    "awg/src/gc.rs:.*replace gc ",
+    "mesh/src/gc.rs:.*replace gc ",
     # Its own socket: the connect, a drop mid-scrape, the dump timeout.
     "metrics.rs:.*replace collect -> Dumps with Default::default\\(\\)",
     # Its only effect is one log line at start.

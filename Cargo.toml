@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["common", "awg", "router", "nftables", "taloscfg"]
+members = ["common", "mesh", "router", "nftables", "taloscfg"]
 
 [workspace.package]
 version = "1.15.0-beta.0+sm.9"
