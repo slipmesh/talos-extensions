@@ -13,9 +13,6 @@ use std::path::Path;
 /// BIRD_CONTROL_SOCKET`, so the two agree on this path by construction rather than by convention.
 pub const BIRD_CONTROL_SOCKET: &str = "/run/bird.ctl";
 
-/// Name of this daemon's rendered OSPFv3 protocol block - see `render()`.
-const OSPF_PROTOCOL: &str = "mesh6";
-
 async fn birdc(command: &str) -> Result<String> {
     let reply = crate::birdc::command(Path::new(BIRD_CONTROL_SOCKET), command).await?;
     anyhow::ensure!(!reply.is_error(), "birdc {command} failed: {}", reply.text);
@@ -31,10 +28,10 @@ fn has_no_listening_socket(show_protocols_output: &str) -> bool {
     show_protocols_output.contains("No listening socket")
 }
 
-/// Every interface name BIRD's OSPF instance has actually attached to, per a real
-/// `birdc show ospf interface <proto>`: each configured interface
-/// prints as a `Interface <name> (IID <n>)` line, in a block that's entirely absent (just the
-/// `<proto>:` header) when nothing has been attached yet.
+/// Every interface name BIRD's OSPF protocols have actually attached to, per a real
+/// `birdc show ospf interface`: without a name it lists every OSPF protocol, each under its
+/// `<proto>:` header, and each configured interface prints as a `Interface <name> (IID <n>)` line,
+/// absent when nothing has been attached yet.
 fn ospf_configured_interfaces(show_ospf_interface_output: &str) -> HashSet<&str> {
     show_ospf_interface_output
         .lines()
@@ -58,7 +55,7 @@ pub async fn protocols_healthy(exact_ospf_ifaces: &[String]) -> Result<bool> {
     if exact_ospf_ifaces.is_empty() {
         return Ok(true);
     }
-    let ospf = birdc(&format!("show ospf interface {OSPF_PROTOCOL}")).await?;
+    let ospf = birdc("show ospf interface").await?;
     let configured = ospf_configured_interfaces(&ospf);
     Ok(exact_ospf_ifaces
         .iter()
