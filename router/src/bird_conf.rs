@@ -6,7 +6,9 @@ use anyhow::Result;
 use common::template::{Template, VALUES, Values, ValuesContext};
 use serde::Serialize;
 use sliplib_config::Prefix4;
-use sliplib_config::router::{BgpPeerEntry, InterfacePattern, ROUTER_LOOPBACK, RouterConfig};
+use sliplib_config::router::{
+    BgpPeerEntry, InterfacePattern, OspfSettings, ROUTER_LOOPBACK, RouterConfig,
+};
 use std::net::{Ipv4Addr, Ipv6Addr};
 
 /// This node's own OSPF/BGP-standard IPv4 loopback plus its IPv6 loopback (the OSPFv3/RFC 8950
@@ -112,6 +114,8 @@ pub struct RenderInputs<'a> {
     /// only noticed when OSPF's dead timer expires; the cost is constant control traffic through
     /// every tunnel, which is why this is a `mesh.yaml` switch rather than always on.
     pub bfd: Option<&'a sliplib_config::router::BfdSettings>,
+    /// Hello, dead and cost of every mesh interface.
+    pub ospf: OspfSettings,
 }
 
 /// Where the template reaches the daemon - a `configFiles` entry of its `ExtensionServiceConfig`,
@@ -122,7 +126,7 @@ pub const TEMPLATE_PATH: &str = "/etc/talos-extensions/router.conf.j2";
 pub const REFERENCE_TEMPLATE: &str = include_str!("../templates/router.conf.j2");
 
 /// Every variable `render` supplies - the fields of `BirdConfigContext`.
-pub const VARIABLES: [&str; 12] = [
+pub const VARIABLES: [&str; 13] = [
     "loopback",
     "ipv6_loopback",
     "as_number",
@@ -133,6 +137,7 @@ pub const VARIABLES: [&str; 12] = [
     "learn",
     "direct_interfaces",
     "bfd",
+    "ospf",
     VALUES[0],
     VALUES[1],
 ];
@@ -173,6 +178,7 @@ pub fn render_config(template: &Template, cfg: &RouterConfig, values: &Values) -
         learn: &cfg.learn,
         direct_interfaces: &cfg.direct_interfaces,
         bfd: cfg.bfd.as_ref(),
+        ospf: cfg.ospf,
     };
     render(template, identity, cfg.bgp_as, &inputs, values)
 }
@@ -210,6 +216,7 @@ struct BirdConfigContext<'a> {
     learn: Vec<String>,
     direct_interfaces: Vec<RenderedDirectIface>,
     bfd: Option<sliplib_config::router::BfdSettings>,
+    ospf: OspfSettings,
     #[serde(flatten)]
     values: ValuesContext<'a>,
 }
@@ -264,6 +271,7 @@ impl<'a> BirdConfigContext<'a> {
             announce: inputs.announce.to_vec(),
             learn: learn_patterns,
             bfd: inputs.bfd.cloned(),
+            ospf: inputs.ospf,
             direct_interfaces,
             values: values.context(),
         }
@@ -287,7 +295,7 @@ mod tests {
     #[test]
     fn the_classes_and_vars_of_router_yaml_reach_the_template() {
         let text = "node:\n  loopback_addresses: [\"198.51.100.1/32\", \"3fff::1/128\"]\n\
-                    bgp_as: 64496\nbgp_peers: []\nospf_interfaces: []\ndirect_interfaces: []\nlearn: []\n\
+                    bgp_as: 64496\nospf: {hello_s: 10, dead_s: 40, cost: 10}\nbgp_peers: []\nospf_interfaces: []\ndirect_interfaces: []\nlearn: []\n\
                     announce: []\nclasses: {egress: {protocol: 152, table: 152}}\n\
                     vars: {source: 203.0.113.0/26}\n";
         let cfg: RouterConfig = sliplib_yaml::from_str(text).unwrap();
@@ -309,6 +317,7 @@ bgp_as: 64496
 bgp_peers:
   - {name: node-b, address: "3fff::2"}
 bfd: {min_rx_ms: 300, min_tx_ms: 300, multiplier: 5}
+ospf: {hello_s: 7, dead_s: 28, cost: 30}
 ospf_interfaces: [mesh-*]
 direct_interfaces: [lan0, mesh-*, eth0.100]
 announce:
@@ -331,7 +340,9 @@ learn: [203.0.113.128/26]
         assert!(out.contains("route 203.0.113.192/26 via \"router-lo\";\n"));
         assert!(out.contains("route 198.51.100.128/25 via \"router-lo\";\n"));
         assert!(out.contains("if net ~ [ 203.0.113.128/26+ ] then accept;"));
-        assert!(out.contains("interface \"mesh-*\" { type ptp; bfd on; };"));
+        assert!(
+            out.contains("interface \"mesh-*\" { type ptp; hello 7; dead 28; cost 30; bfd on; };")
+        );
         assert!(out.contains("min rx interval 300 ms;"));
         assert!(out.contains("timeformat protocol iso long;"));
         assert!(out.contains(
@@ -349,7 +360,7 @@ learn: [203.0.113.128/26]
         let cfg: RouterConfig = sliplib_yaml::from_str(
             "node:\n  loopback_addresses: [\"198.51.100.1/32\", \"3fff::1/128\"]\n\
              bgp_as: 64496\nbgp_peers:\n  - {name: node-b, address: \"3fff::2\"}\n\
-             ospf_interfaces: []\ndirect_interfaces: []\nlearn: []\nannounce: []\n",
+             ospf: {hello_s: 10, dead_s: 40, cost: 10}\nospf_interfaces: []\ndirect_interfaces: []\nlearn: []\nannounce: []\n",
         )
         .unwrap();
         render_config(
@@ -465,6 +476,7 @@ learn: [203.0.113.128/26]
             learn: &[],
             direct_interfaces: &[],
             bfd: None,
+            ospf: OSPF,
         };
         inputs.bfd = Some(&bfd);
         let values = Values::default();
@@ -521,8 +533,15 @@ learn: [203.0.113.128/26]
             learn,
             direct_interfaces,
             bfd: None,
+            ospf: OSPF,
         }
     }
+
+    const OSPF: OspfSettings = OspfSettings {
+        hello_s: 10,
+        dead_s: 40,
+        cost: 10,
+    };
 
     /// BFD is what makes a dead mesh link detectable in seconds rather than at OSPF's 40s dead
     /// timer: the tunnels are WireGuard, so the interface never goes down and there is no
@@ -548,10 +567,12 @@ learn: [203.0.113.128/26]
         assert!(on.contains("min rx interval 500 ms"));
         assert!(on.contains("min tx interval 300 ms"));
         assert!(on.contains("multiplier 5;"));
-        assert!(on.contains("interface \"mesh-*\" { type ptp; bfd on; };"));
+        assert!(
+            on.contains("interface \"mesh-*\" { type ptp; hello 10; dead 40; cost 10; bfd on; };")
+        );
         assert!(on.contains("interface \"router-lo\" { stub yes; };"));
         // No neighbour on a dummy interface, so no session to ask for.
-        assert!(on.contains("interface \"router-lo\" { type ptp; };"));
+        assert!(on.contains("interface \"router-lo\" { type ptp; hello 10; dead 40; cost 10; };"));
         let bfd_block = on.split("protocol bfd {").nth(1).unwrap();
         let bfd_block = bfd_block
             .split(
