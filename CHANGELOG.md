@@ -5,6 +5,25 @@ All notable changes to this project will be documented in this file.
 This project adheres to [Keep a Changelog](https://keepachangelog.com/en/1.0.0/)
 and follows [Semantic Versioning](https://semver.org/).
 
+## [1.14.5+sm.4] - 2026-12-03
+
+### Build system 🛠️
+
+- Update non-major (release-1.14) (patch) (#118)
+- Update rust crate clap to 4.6.9 (release-1.14) (#144)
+- Update non-major (release-1.14) (patch) (#153)
+- Update non-major (release-1.14) (patch) (#161)
+
+### CI/CD ⚙️
+
+- Open the release PR as the organisation's ci app (release-1.14) (#134)
+- Check licenses and ship notices through the shared workflows at v4.0.2 (release-1.14) (#141)
+
+### Fixed 🐛
+
+- Update url to 2.5.9 (#155)
+- Update curve25519-dalek to 5.1.0 (release-1.14) (#191)
+
 ## [1.14.5+sm.3] - 2026-11-17
 
 ### Build system 🛠️
