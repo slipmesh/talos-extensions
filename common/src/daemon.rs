@@ -7,8 +7,8 @@ use sliplib_config::router::RouterConfig;
 use std::net::SocketAddr;
 use std::path::Path;
 
-/// Where Talos mounts the config `taloscfg` writes for `awg`, and the only place `awg` reads one.
-pub const AWG_CONFIG_PATH: &str = "/etc/talos-extensions/awg.yaml";
+/// Where Talos mounts the config `taloscfg` writes for `mesh`, and the only place `mesh` reads one.
+pub const MESH_CONFIG_PATH: &str = "/etc/talos-extensions/mesh.yaml";
 /// Where Talos mounts the config `taloscfg` writes for `router`, and the only place `router` reads
 /// one.
 pub const ROUTER_CONFIG_PATH: &str = "/etc/talos-extensions/router.yaml";
@@ -86,7 +86,7 @@ pub struct DaemonConfig<Shared> {
     pub metrics: Option<MetricsConfig>,
 }
 
-pub type AwgDaemonConfig = DaemonConfig<AwgConfig>;
+pub type MeshDaemonConfig = DaemonConfig<AwgConfig>;
 pub type RouterDaemonConfig = DaemonConfig<RouterConfig>;
 
 impl<Shared: SharedConfig> DaemonConfig<Shared> {
@@ -145,7 +145,7 @@ mod tests {
 
     #[test]
     fn what_the_generator_writes_for_each_daemon_reads_back_the_same() {
-        let awg = AwgDaemonConfig {
+        let mesh = MeshDaemonConfig {
             mesh: sliplib_yaml::from_str(
                 "interface_prefix: mesh-\ninterfaces:\n  - {name: mesh-a, listen_port: 51820, addresses: [\"fe80::1/64\"], \
                  private_key: \"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=\", obfuscation: {}, peers: []}\n",
@@ -153,8 +153,8 @@ mod tests {
             .unwrap(),
             metrics: metrics("198.51.100.1:9586"),
         };
-        let written = file(&sliplib_yaml::to_string(&awg).unwrap());
-        assert_eq!(AwgDaemonConfig::read(written.path()).unwrap(), awg);
+        let written = file(&sliplib_yaml::to_string(&mesh).unwrap());
+        assert_eq!(MeshDaemonConfig::read(written.path()).unwrap(), mesh);
         let router = RouterDaemonConfig {
             mesh: sliplib_yaml::from_str(ROUTER).unwrap(),
             metrics: metrics("198.51.100.1:9324"),
@@ -166,7 +166,7 @@ mod tests {
     #[test]
     fn a_config_without_a_metrics_section_parses_and_validates() {
         let cfg =
-            AwgDaemonConfig::read(file("interface_prefix: mesh-\ninterfaces: []").path()).unwrap();
+            MeshDaemonConfig::read(file("interface_prefix: mesh-\ninterfaces: []").path()).unwrap();
         assert_eq!(cfg.metrics, None);
         cfg.validate().unwrap();
     }
@@ -174,8 +174,13 @@ mod tests {
     #[test]
     fn each_daemon_refuses_a_shared_config_sliplib_refuses_and_a_wildcard_listener() {
         let refusal = |cfg: anyhow::Result<()>| cfg.unwrap_err();
-        let awg =
-            |text: &str| refusal(AwgDaemonConfig::read(file(text).path()).unwrap().validate());
+        let mesh = |text: &str| {
+            refusal(
+                MeshDaemonConfig::read(file(text).path())
+                    .unwrap()
+                    .validate(),
+            )
+        };
         let router = |text: &str| {
             refusal(
                 RouterDaemonConfig::read(file(text).path())
@@ -183,7 +188,7 @@ mod tests {
                     .validate(),
             )
         };
-        let outside_prefix = awg(
+        let outside_prefix = mesh(
             "interface_prefix: mesh-\ninterfaces:\n  - {name: wan0, listen_port: 51820, addresses: [], \
                            private_key: \"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=\", obfuscation: {}, peers: []}\n",
         );
@@ -205,7 +210,7 @@ mod tests {
 
         let wildcard = "metrics:\n  listen: 0.0.0.0:9324\n";
         for err in [
-            awg(&format!(
+            mesh(&format!(
                 "interface_prefix: mesh-\ninterfaces: []\n{wildcard}"
             )),
             router(&format!("{ROUTER}{wildcard}")),

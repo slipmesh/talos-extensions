@@ -231,15 +231,15 @@ mod tests {
     #[test]
     fn an_extension_service_config_is_written_as_talos_reads_it() {
         let document = ExtensionServiceConfig::new(
-            "awg",
+            "mesh",
             vec![ServiceFile::Generated(ConfigFile {
-                mount_path: "/etc/node-a/awg.yaml".into(),
+                mount_path: "/etc/node-a/mesh.yaml".into(),
                 content: "interfaces: []\n".into(),
             })],
         );
         let expected: Value = from_str(
-            "apiVersion: v1alpha1\nkind: ExtensionServiceConfig\nname: awg\nconfigFiles:\n  - \
-             mountPath: /etc/node-a/awg.yaml\n    content: \"interfaces: []\\n\"\n",
+            "apiVersion: v1alpha1\nkind: ExtensionServiceConfig\nname: mesh\nconfigFiles:\n  - \
+             mountPath: /etc/node-a/mesh.yaml\n    content: \"interfaces: []\\n\"\n",
         )
         .unwrap();
         assert_eq!(to_value(&document).unwrap(), expected);

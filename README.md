@@ -6,7 +6,7 @@ their config.
 
 | crate | binary | runs | what it does |
 | --- | --- | --- | --- |
-| `awg` | `awg` | on the node, as `ext-awg` | brings up AmneziaWG interfaces and peers over netlink |
+| `mesh` | `mesh` | on the node, as `ext-mesh` | brings up AmneziaWG interfaces and peers over netlink |
 | `router` | `router` | on the node, as `ext-router` | renders BIRD config (OSPFv3 + iBGP), supervises `bird` |
 | `nftables` | `nftables` | on the node, as `ext-nftables` | applies an nftables ruleset and keeps it applied |
 | `taloscfg` | `slipmesh-taloscfg` | on your workstation | renders every `talos` node's patch from the files of `slipmesh.yaml` |
@@ -22,17 +22,17 @@ no API client, no CRDs, no cluster membership required.
 
 ---
 
-## `awg`: AmneziaWG interfaces from a static file
+## `mesh`: AmneziaWG interfaces from a static file
 
 ### One interface shape
 
 Every interface is the same shape: a name, addresses, a private key, and a list of peers. A peer
 with no `allowed_ips` gets the full-tunnel default (`0.0.0.0/0` + `::/0`) as its AllowedIPs: what
-goes into a link is decided by routing, not by the tunnel. `awg` installs no routes.
+goes into a link is decided by routing, not by the tunnel. `mesh` installs no routes.
 
 ### Config
 
-Read from a fixed path (`/etc/talos-extensions/awg.yaml` inside the container) - never an
+Read from a fixed path (`/etc/talos-extensions/mesh.yaml` inside the container) - never an
 environment variable or CLI flag. The whole file is rendered into the node's machine config as an
 `ExtensionServiceConfig` document's `configFiles[].content`. See talos-installer's
 [docs/awg.md](https://github.com/slipmesh/talos-installer/blob/main/docs/awg.md) for a full
@@ -97,7 +97,7 @@ peer with an `endpoint`, and none for a peer without one, which is only waited f
 and the same `s1`..`s4`, and there is no per-peer switch. The module has no way to take a key off an
 interface, so a key removed from the config stays in force until the interface is created anew, at
 the next boot; until then a config that drops the key and takes any of `s1`..`s4` below 12 is
-refused by the module on every start. `awg` refuses an interface whose obfuscation the module would
+refused by the module on every start. `mesh` refuses an interface whose obfuscation the module would
 refuse (`sliplib_config::Obfuscation::validate`) without touching it, brings up the others, then
 exits and is restarted, so metrics wait until the config is fixed. `taloscfg`
 refuses to render it.
@@ -121,19 +121,19 @@ kernel's current value alone. A module older than 3.1 rejects them - generic net
 the family's own attribute maximum and fails the whole request rather than ignoring what it
 does not know - so a refused `SetDevice` is retried once without them, and the interface comes
 up without the two switches instead of not at all. Older than 3.0 the module takes none of this:
-the six values and the magic headers go out in the form of 3.0, so `awg` needs AmneziaWG 3.0 or
+the six values and the magic headers go out in the form of 3.0, so `mesh` needs AmneziaWG 3.0 or
 later, and 3.1 for the two switches.
 
 ### Ownership: the `amneziawg` interfaces of the links' prefix
 
-On every start, `awg` deletes each interface whose netlink link-kind (`IFLA_INFO_KIND`, what
+On every start, `mesh` deletes each interface whose netlink link-kind (`IFLA_INFO_KIND`, what
 `ip -d link show` reports as `type amneziawg`) is `amneziawg`, whose name starts with the config's
 `interface_prefix`, and which the config does not name (`gc.rs`). An `amneziawg` interface of
-another prefix is someone else's on the node, and `awg` leaves it alone.
+another prefix is someone else's on the node, and `mesh` leaves it alone.
 
 ### Metrics
 
-With a `metrics` section in the config, `awg` serves `GET /metrics` on that address; without one it
+With a `metrics` section in the config, `mesh` serves `GET /metrics` on that address; without one it
 opens nothing. `taloscfg` (below) renders the section from the `talos` `platform` document's
 `metrics.mesh.port`, binding it to the node's own v4 mesh loopback - the address kubelet reports as
 `InternalIP`, so Prometheus reaches it through node discovery plus a port relabel. That address
@@ -141,14 +141,14 @@ belongs to `ext-router`, so until it appears the scrape fails.
 
 | metric | type | meaning |
 | --- | --- | --- |
-| `slipmesh_awg_peer_last_handshake_seconds` | gauge | unix time; no series at all if the peer never handshook |
-| `slipmesh_awg_peer_rx_bytes_total` / `..._tx_bytes_total` | counter | per-peer traffic |
-| `slipmesh_awg_interface_peers` | gauge | peers *configured*, by `interface` and `kind` |
-| `slipmesh_awg_interface_dump_ok` | gauge | 1/0 per interface, this scrape |
-| `slipmesh_build_info` | gauge | `component="awg"`, `version` |
+| `slipmesh_mesh_peer_last_handshake_seconds` | gauge | unix time; no series at all if the peer never handshook |
+| `slipmesh_mesh_peer_rx_bytes_total` / `..._tx_bytes_total` | counter | per-peer traffic |
+| `slipmesh_mesh_interface_peers` | gauge | peers *configured*, by `interface` |
+| `slipmesh_mesh_interface_dump_ok` | gauge | 1/0 per interface, this scrape |
+| `slipmesh_build_info` | gauge | `component="mesh"`, `version` |
 
-Peer series carry `interface`, `kind`, `peer` (the base64 public key) and `peer_name` (the config's
-own name for it, empty when it has none). `kind` is always `mesh`.
+Peer series carry `interface`, `peer` (the base64 public key) and `peer_name` (the config's own
+name for it, empty when it has none).
 
 A peer removed from the config disappears on the next scrape, and a peer the kernel still has but
 the config no longer names is not reported at all.
@@ -156,12 +156,12 @@ the config no longer names is not reported at all.
 ### Restarts are the reload mechanism
 
 Talos restarts an extension service's container whenever its `ExtensionServiceConfig` changes,
-regardless of the service's own `restart:` policy, so `awg` never watches its config file: a config
+regardless of the service's own `restart:` policy, so `mesh` never watches its config file: a config
 edit always means a fresh process. Startup converges on what the kernel already has - links,
 addresses and peers - rather than assuming nothing exists.
-`extension-services/awg.yaml` sets `restart: always`.
+`extension-services/mesh.yaml` sets `restart: always`.
 
-The stop itself changes nothing: on SIGTERM, which is how Talos stops a service, `awg` exits and
+The stop itself changes nothing: on SIGTERM, which is how Talos stops a service, `mesh` exits and
 leaves its interfaces and peers as they are, so a restart does not take the mesh down.
 
 ---
@@ -244,7 +244,7 @@ once it goes. BIRD announces it with the community.
 
 The `talos` `platform` document's `metrics.router.port` makes `ext-router` run
 [`bird_exporter`] beside BIRD, reading the same control socket for protocol state - session
-up/down, uptime, prefix counts, BFD sessions. The address is derived the same way `awg`'s is, from
+up/down, uptime, prefix counts, BFD sessions. The address is derived the same way `mesh`'s is, from
 the node's own v4 loopback; unset means no node runs it. An exporter that exits is restarted in
 place; `bird` exiting stops the daemon.
 
@@ -334,10 +334,11 @@ takes several values and may be repeated, in [format
 version 2](https://github.com/slipmesh/sliplib/blob/main/docs/slipmesh-yaml.md), laid over each
 other as [several files](https://github.com/slipmesh/sliplib/blob/main/docs/slipmesh-yaml.md#several-files)
 are. It writes `patches/<node>.yaml` for every node of `platform: talos`, each holding the node's
-Talos documents followed by the `awg`, `router` and `nftables` `ExtensionServiceConfig` documents
-and the [routing rules](#routing-rules) it generates, which `talosctl apply-config -p` then ships
-to that node. A patch file is output only: edit `slipmesh.yaml` and regenerate rather than editing
-the patch.
+Talos documents followed by the `awg`, `mesh`, `router` and `nftables` `ExtensionServiceConfig`
+documents and the [routing rules](#routing-rules) it generates, which `talosctl apply-config -p`
+then ships to that node. `awg` carries the config of `mesh` at `/etc/talos-extensions/awg.yaml`, for
+a node that still boots an image from before the daemon was renamed. A patch file is output only:
+edit `slipmesh.yaml` and regenerate rather than editing the patch.
 
 It only reads `slipmesh.yaml`. What writes into the file - its keys, its obfuscation,
 `mesh.interface_prefix` - is [`slipmesh`](https://github.com/slipmesh/sliplib#slipmesh), installed
@@ -384,7 +385,7 @@ Of a `patch` document the generator reads only its `apiVersion`, `kind` and `nam
 `KubeNodeConfig`'s `annotations`, and the keys set on a generated document; every other key goes to
 Talos as written.
 
-A `patch` document may also name a generated `ExtensionServiceConfig`, `awg`, `router` or
+A `patch` document may also name a generated `ExtensionServiceConfig`, `awg`, `mesh`, `router` or
 `nftables`, to add files to it: the files follow the generated ones in that same document, since
 Talos takes one document per name. It may set `configFiles` and nothing else, and no entry at a
 path the generator writes.
@@ -519,15 +520,15 @@ cargo deny --locked check licenses bans sources
 
 The code follows [docs/CODESTYLE.md](docs/CODESTYLE.md).
 
-Exercising a daemon end to end needs a Linux host with `CAP_NET_ADMIN`, and for `awg` the
+Exercising a daemon end to end needs a Linux host with `CAP_NET_ADMIN`, and for `mesh` the
 `amneziawg` kernel module loaded. Each daemon reads its config from the fixed path its
 `extension-services/` spec mounts, so a smoke test puts a hand-written config there:
 
 ```sh
-cargo build -p awg
+cargo build -p mesh
 sudo mkdir -p /etc/talos-extensions
-sudo cp awg.yaml /etc/talos-extensions/awg.yaml
-sudo ./target/debug/awg
+sudo cp mesh.yaml /etc/talos-extensions/mesh.yaml
+sudo ./target/debug/mesh
 # in another shell:
 ip -d link show type amneziawg
 ```
@@ -551,5 +552,5 @@ released image is one talos-installer can pin, so a daemon change reaches it thr
 To reproduce one binary locally, build on a Linux host of that arch with `musl-tools` installed:
 
 ```sh
-cargo build --release --target x86_64-unknown-linux-musl -p awg
+cargo build --release --target x86_64-unknown-linux-musl -p mesh
 ```
