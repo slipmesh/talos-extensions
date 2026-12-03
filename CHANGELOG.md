@@ -5,6 +5,22 @@ All notable changes to this project will be documented in this file.
 This project adheres to [Keep a Changelog](https://keepachangelog.com/en/1.0.0/)
 and follows [Semantic Versioning](https://semver.org/).
 
+## [1.15.0-beta.0+sm.9] - 2026-12-03
+
+### Breaking changes 💥
+
+- Remove the bypass resolver (#192)
+- Learn roadwarrior routes by the roadwarriors class (#193)
+- Remove the route tracking of roadwarrior peers (#194)
+- Stop publishing the endpoint annotation (#195)
+- Refuse to start without firewall.yaml (#196)
+- Drop the defaultroute_interface variables (#197)
+- Update sliplib to v0.32.0 (#198)
+
+### Build system 🛠️
+
+- Update sliplib to v0.31.0 (main) (#120)
+
 ## [1.15.0-beta.0+sm.8] - 2026-11-30
 
 ### Breaking changes 💥
