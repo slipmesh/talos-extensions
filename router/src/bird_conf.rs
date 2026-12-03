@@ -195,11 +195,10 @@ struct RenderedDirectIface {
     pattern: String,
 }
 
-/// One `ospf_interfaces` entry, rendered, plus whether BFD is asked for on it.
+/// One `ospf_interfaces` entry, rendered.
 #[derive(Serialize)]
 struct RenderedOspfIface {
     pattern: String,
-    bfd: bool,
 }
 
 /// What a template sees. Every value that came from config is already sanitized here, so the
@@ -255,15 +254,12 @@ impl<'a> BirdConfigContext<'a> {
             ipv6_loopback: identity.ipv6_loopback,
             as_number,
             router_loopback_iface: ROUTER_LOOPBACK,
+            // The loopback has a clause of its own, which takes no neighbour and so no BFD session.
             ospf_interfaces: inputs
                 .ospf_interfaces
                 .iter()
+                .filter(|s| !s.is_router_loopback())
                 .map(|s| RenderedOspfIface {
-                    // The loopback is in this list too, and OSPF runs on it - but there is no
-                    // neighbour on a dummy interface, so a BFD session there could only ever sit
-                    // down. Asking for one would put a permanently-dead entry in `show bfd sessions`
-                    // and teach whoever reads it to ignore that column.
-                    bfd: inputs.bfd.is_some() && !s.is_router_loopback(),
                     pattern: render_iface_pattern(s),
                 })
                 .collect(),
@@ -570,9 +566,9 @@ learn: [203.0.113.128/26]
         assert!(
             on.contains("interface \"mesh-*\" { type ptp; hello 10; dead 40; cost 10; bfd on; };")
         );
+        // BIRD takes the first clause an interface matches, so a second one would be dead text.
+        assert_eq!(on.matches("interface \"router-lo\" {").count(), 1, "{on}");
         assert!(on.contains("interface \"router-lo\" { stub yes; };"));
-        // No neighbour on a dummy interface, so no session to ask for.
-        assert!(on.contains("interface \"router-lo\" { type ptp; hello 10; dead 40; cost 10; };"));
         let bfd_block = on.split("protocol bfd {").nth(1).unwrap();
         let bfd_block = bfd_block
             .split(
