@@ -35,7 +35,7 @@ goes into a link is decided by routing, not by the tunnel. `mesh` installs no ro
 Read from a fixed path (`/etc/talos-extensions/mesh.yaml` inside the container) - never an
 environment variable or CLI flag. The whole file is rendered into the node's machine config as an
 `ExtensionServiceConfig` document's `configFiles[].content`. See talos-installer's
-[docs/awg.md](https://github.com/slipmesh/talos-installer/blob/main/docs/awg.md) for a full
+[docs/mesh.md](https://github.com/slipmesh/talos-installer/blob/main/docs/mesh.md) for a full
 machine config example.
 
 ```yaml
@@ -322,7 +322,7 @@ the bits of the mark's mask are set; the others stay as they are. The `RoutingRu
 table.
 
 The packaging of `nft` is in talos-installer's
-[docs/nftables.md](https://github.com/slipmesh/talos-installer/blob/main/docs/nftables.md).
+[docs/firewall.md](https://github.com/slipmesh/talos-installer/blob/main/docs/firewall.md).
 
 ---
 
@@ -334,13 +334,10 @@ takes several values and may be repeated, in [format
 version 2](https://github.com/slipmesh/sliplib/blob/main/docs/slipmesh-yaml.md), laid over each
 other as [several files](https://github.com/slipmesh/sliplib/blob/main/docs/slipmesh-yaml.md#several-files)
 are. It writes `patches/<node>.yaml` for every node of `platform: talos`, each holding the node's
-Talos documents followed by the `awg`, `mesh`, `router`, `nftables` and `firewall`
-`ExtensionServiceConfig` documents and the [routing rules](#routing-rules) it generates, which
-`talosctl apply-config -p` then ships to that node. `awg` carries the files of `mesh`, its config at
-`/etc/talos-extensions/awg.yaml`, and `nftables` those of `firewall`, its template at
-`/etc/talos-extensions/nftables.conf.j2`, for a node that still boots an image from before the
-daemons were renamed. A patch file is output only:
-edit `slipmesh.yaml` and regenerate rather than editing the patch.
+Talos documents followed by the `mesh`, `router` and `firewall` `ExtensionServiceConfig` documents
+and the [routing rules](#routing-rules) it generates, which `talosctl apply-config -p` then ships to
+that node. A patch file is output only: edit `slipmesh.yaml` and regenerate rather than editing the
+patch.
 
 It only reads `slipmesh.yaml`. What writes into the file - its keys, its obfuscation,
 `mesh.interface_prefix` - is [`slipmesh`](https://github.com/slipmesh/sliplib#slipmesh), installed
@@ -387,10 +384,10 @@ Of a `patch` document the generator reads only its `apiVersion`, `kind` and `nam
 `KubeNodeConfig`'s `annotations`, and the keys set on a generated document; every other key goes to
 Talos as written.
 
-A `patch` document may also name a generated `ExtensionServiceConfig`, `awg`, `mesh`, `router`,
-`nftables` or `firewall`, to add files to it: the files follow the generated ones in that same
-document, since Talos takes one document per name. It may set `configFiles` and nothing else, and no
-entry at a path the generator writes.
+A `patch` document may also name a generated `ExtensionServiceConfig`, `mesh`, `router` or
+`firewall`, to add files to it: the files follow the generated ones in that same document, since
+Talos takes one document per name. It may set `configFiles` and nothing else, and no entry at a path
+the generator writes.
 
 ### Templates
 
