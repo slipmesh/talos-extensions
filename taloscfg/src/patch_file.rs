@@ -1,9 +1,9 @@
 //! One host's patch file: the `patch` documents aimed at it, then the `ExtensionServiceConfig`
 //! documents the generator makes - `awg` and `mesh`, then `router`, each carrying that daemon's
-//! config once the daemon's own `validate()` accepts it, the `router` one with the node's router template, then
-//! `nftables` with its firewall template and `firewall.yaml` - and in each any files the `patch`
-//! documents add to it. After those documents, a `RoutingRuleConfig` for each rule of a route
-//! class.
+//! config once the daemon's own `validate()` accepts it, the `router` one with the node's router
+//! template, then `nftables` with its firewall template and `firewall.yaml` - and in each any files
+//! the `patch` documents add to it. After those documents, a `RoutingRuleConfig` for each rule of a
+//! route class.
 
 use crate::defaults::Service;
 use crate::documents::{Listener, TalosSettings, Template};

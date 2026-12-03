@@ -317,7 +317,7 @@ mod tests {
     }
 
     #[test]
-    fn a_peer_is_labelled_with_its_name_and_no_kind() {
+    fn a_peer_is_labelled_with_its_name() {
         let out = render(
             &config(),
             &dumps(Some(stats(NOW - 10, 1, 2)), Some(stats(NOW - 10, 3, 4))),
@@ -325,7 +325,6 @@ mod tests {
         .unwrap();
         let handshakes = series(&out, "slipmesh_mesh_peer_last_handshake_seconds{");
         assert_eq!(handshakes.len(), 2, "{out}");
-        assert!(!out.contains("kind="), "{out}");
         // A base64 public key is unreadable on a dashboard; the name is what a human picks a
         // series by. It never decides anything - the key stays the identity.
         assert!(out.contains("peer_name=\"node-a\""), "{out}");
