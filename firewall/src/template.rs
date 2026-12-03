@@ -8,14 +8,13 @@ use serde::Serialize;
 use std::net::IpAddr;
 
 /// A `configFiles` entry of its `ExtensionServiceConfig`.
-pub const TEMPLATE_PATH: &str = "/etc/talos-extensions/nftables.conf.j2";
+pub const TEMPLATE_PATH: &str = "/etc/talos-extensions/firewall.conf.j2";
 
-/// Its config, a `configFiles` entry beside the template. Not `nftables.yaml`, which the daemon
-/// before templates read as its ruleset.
+/// Its config, a `configFiles` entry beside the template.
 pub const CONFIG_PATH: &str = "/etc/talos-extensions/firewall.yaml";
 
 /// The ruleset `taloscfg` writes into the patch of a node no `template` document reaches.
-pub const REFERENCE_TEMPLATE: &str = include_str!("../templates/nftables.conf.j2");
+pub const REFERENCE_TEMPLATE: &str = include_str!("../templates/firewall.conf.j2");
 
 pub const UPLINK: &str = "uplink";
 

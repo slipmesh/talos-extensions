@@ -1,4 +1,4 @@
-//! Jinja templates given to a daemon as text at runtime - `router`'s BIRD config, `nftables`'s
+//! Jinja templates given to a daemon as text at runtime - `router`'s BIRD config, `firewall`'s
 //! ruleset - rather than compiled into it, so that changing what a daemon writes is a config
 //! change and not a release.
 

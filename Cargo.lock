@@ -334,6 +334,21 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "64cd1e32ddd350061ae6edb1b082d7c54915b5c672c389143b9a63403a109f24"
 
 [[package]]
+name = "firewall"
+version = "1.15.0-beta.0+sm.9"
+dependencies = [
+ "anyhow",
+ "common",
+ "futures",
+ "serde",
+ "sliplib-net",
+ "sliplib-runtime",
+ "sliplib-yaml",
+ "tokio",
+ "tracing",
+]
+
+[[package]]
 name = "futures"
 version = "0.3.34"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -764,21 +779,6 @@ dependencies = [
  "libc",
  "log",
  "tokio",
-]
-
-[[package]]
-name = "nftables"
-version = "1.15.0-beta.0+sm.9"
-dependencies = [
- "anyhow",
- "common",
- "futures",
- "serde",
- "sliplib-net",
- "sliplib-runtime",
- "sliplib-yaml",
- "tokio",
- "tracing",
 ]
 
 [[package]]
@@ -1286,7 +1286,7 @@ dependencies = [
  "base16ct",
  "clap",
  "common",
- "nftables",
+ "firewall",
  "router",
  "serde",
  "sha2",

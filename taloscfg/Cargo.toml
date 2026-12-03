@@ -6,7 +6,7 @@ authors.workspace = true
 license.workspace = true
 repository.workspace = true
 publish.workspace = true
-description = "Offline generator for Talos machine-config patches (mesh, router BGP/OSPF, nftables) from the files of slipmesh.yaml - never touches a live node"
+description = "Offline generator for Talos machine-config patches (mesh, router BGP/OSPF, firewall) from the files of slipmesh.yaml - never touches a live node"
 
 [[bin]]
 name = "slipmesh-taloscfg"
@@ -19,7 +19,7 @@ anyhow.workspace = true
 base16ct = { version = "1.0.0", features = ["alloc"] }
 clap.workspace = true
 common.workspace = true
-nftables.workspace = true
+firewall.workspace = true
 router.workspace = true
 serde.workspace = true
 sliplib-config.workspace = true

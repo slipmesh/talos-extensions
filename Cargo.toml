@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["common", "mesh", "router", "nftables", "taloscfg"]
+members = ["common", "mesh", "router", "firewall", "taloscfg"]
 
 [workspace.package]
 version = "1.15.0-beta.0+sm.9"
@@ -14,10 +14,10 @@ publish = false
 [workspace.dependencies]
 common = { path = "common" }
 # default-features = false: the netlink-backed halves are opt-in, so `taloscfg`, which needs the
-# config types and the template checks, builds off Linux. `router` and `nftables` turn them on
+# config types and the template checks, builds off Linux. `router` and `firewall` turn them on
 # through their `runtime` feature.
 router = { path = "router", default-features = false }
-nftables = { path = "nftables", default-features = false }
+firewall = { path = "firewall", default-features = false }
 
 anyhow = "1.0.105"
 clap = { version = "4.6.10", features = ["derive"] }

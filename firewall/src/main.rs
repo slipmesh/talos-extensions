@@ -1,6 +1,6 @@
 use common::template::Values;
-use nftables::template::{self, CONFIG_PATH, TEMPLATE_PATH};
-use nftables::{follow, ruleset};
+use firewall::template::{self, CONFIG_PATH, TEMPLATE_PATH};
+use firewall::{follow, ruleset};
 
 use anyhow::{Context, Result};
 use sliplib_net::route::{self as rt, RtClient};
@@ -19,7 +19,7 @@ async fn main() -> Result<()> {
     sliplib_runtime::init_tracing();
     tracing::info!("{} {}", env!("CARGO_BIN_NAME"), env!("CARGO_PKG_VERSION"));
     // The ruleset stays loaded: a restart must not leave the node without its firewall.
-    sliplib_runtime::serve("nftables", SHUTDOWN_TIMEOUT, async |shutdown| {
+    sliplib_runtime::serve("firewall", SHUTDOWN_TIMEOUT, async |shutdown| {
         tokio::select! {
             result = run() => result,
             () = shutdown.requested() => {
