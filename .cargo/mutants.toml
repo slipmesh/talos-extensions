@@ -12,7 +12,7 @@ exclude_re = [
     # Only the fixed `/run/bird.ctl`.
     "replace (force_reconfigure|protocols_healthy) ",
     # Spawns `nft monitor` and runs forever.
-    "nftables/src/main.rs:.*replace watchdog ",
+    "firewall/src/main.rs:.*replace watchdog ",
     # Runs `nft`, which needs the node's netlink.
-    "nftables/src/ruleset.rs:.*replace (apply|all_present) ",
+    "firewall/src/ruleset.rs:.*replace (apply|all_present) ",
 ]

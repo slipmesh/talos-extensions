@@ -1,5 +1,5 @@
 [package]
-name = "nftables"
+name = "firewall"
 version.workspace = true
 edition.workspace = true
 authors.workspace = true
@@ -9,7 +9,7 @@ publish.workspace = true
 description = "Talos extension service: loads an nftables ruleset supplied via ExtensionServiceConfig as a template with placeholders for values only knowable on the running node (the default-route interfaces and their addresses) and with the route classes and vars of its config, and reapplies it when the uplinks change or its tables go missing"
 
 [[bin]]
-name = "nftables"
+name = "firewall"
 path = "src/main.rs"
 # The daemon is netlink-backed; a config-only build of this crate builds the library alone.
 required-features = ["runtime"]

@@ -45,7 +45,7 @@ jobs:
     if: needs.release-commit.outputs.version != ''
     uses: slipmesh/.github/.github/workflows/rust-build.yml@v4.0.2
     with:
-      binaries: mesh router nftables slipmesh-taloscfg
+      binaries: mesh router firewall slipmesh-taloscfg
 
   image:
     needs: build
@@ -64,7 +64,7 @@ jobs:
       packages: write
     with:
       push: false
-      binaries: mesh router nftables slipmesh-taloscfg
+      binaries: mesh router firewall slipmesh-taloscfg
 
   promote:
     needs: [release-commit, image]
@@ -96,7 +96,7 @@ jobs:
       prepare: |
         mkdir dist
         for arch in amd64 arm64; do
-          for bin in mesh router nftables slipmesh-taloscfg; do
+          for bin in mesh router firewall slipmesh-taloscfg; do
             cp "binaries/$arch/release/$bin" "dist/$bin-linux-$arch"
           done
         done
@@ -105,5 +105,5 @@ jobs:
         dist/slipmesh-taloscfg-linux-amd64 dist/slipmesh-taloscfg-linux-arm64
         dist/mesh-linux-amd64 dist/mesh-linux-arm64
         dist/router-linux-amd64 dist/router-linux-arm64
-        dist/nftables-linux-amd64 dist/nftables-linux-arm64
+        dist/firewall-linux-amd64 dist/firewall-linux-arm64
         dist/SHA256SUMS

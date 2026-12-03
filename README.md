@@ -8,7 +8,7 @@ their config.
 | --- | --- | --- | --- |
 | `mesh` | `mesh` | on the node, as `ext-mesh` | brings up AmneziaWG interfaces and peers over netlink |
 | `router` | `router` | on the node, as `ext-router` | renders BIRD config (OSPFv3 + iBGP), supervises `bird` |
-| `nftables` | `nftables` | on the node, as `ext-nftables` | applies an nftables ruleset and keeps it applied |
+| `firewall` | `firewall` | on the node, as `ext-firewall` | applies an nftables ruleset and keeps it applied |
 | `taloscfg` | `slipmesh-taloscfg` | on your workstation | renders every `talos` node's patch from the files of `slipmesh.yaml` |
 | `common` | — | — | the daemons' config files and template loading |
 
@@ -250,15 +250,15 @@ place; `bird` exiting stops the daemon.
 
 [`bird_exporter`]: https://github.com/czerwonk/bird_exporter
 
-## `nftables`: ruleset loader with a table-loss watchdog
+## `firewall`: ruleset loader with a table-loss watchdog
 
-Applies the ruleset template `/etc/talos-extensions/nftables.conf.j2` at startup, and again
+Applies the ruleset template `/etc/talos-extensions/firewall.conf.j2` at startup, and again
 whenever the node's uplinks change - unlike a true oneshot, it doesn't exit afterward.
 
 Something else's first `iptables`/`ip6tables` invocation in iptables-nft mode can reset nftables
 tables it doesn't recognize, ours included. An `nft monitor`-driven watchdog re-checks its own tables
 on every nftables event on the node and reapplies if any are missing, and
-`extension-services/nftables.yaml` sets `restart: always`. On SIGTERM it exits with the ruleset
+`extension-services/firewall.yaml` sets `restart: always`. On SIGTERM it exits with the ruleset
 still loaded.
 
 The template is the actual nftables syntax, fed to a vendored static `nft -f` almost unmodified.
@@ -297,7 +297,7 @@ This binary only does two things to it:
    template declares every table on every rendering, empty where there is nothing to put in it.
 
 No rule content is baked into this binary at all - MSS clamping, NAT, or anything else is just
-whatever the template says. [`nftables/templates/nftables.conf.j2`](nftables/templates/nftables.conf.j2)
+whatever the template says. [`firewall/templates/firewall.conf.j2`](firewall/templates/firewall.conf.j2)
 is the reference one. It reads `uplink`, `classes` and `vars`, and declares one table,
 `inet slipmesh`, whose set `uplinks` holds the interfaces of both uplinks, each once, and nothing
 while there is none. The rules on an uplink match that set, so with none they match nothing.
@@ -334,10 +334,12 @@ takes several values and may be repeated, in [format
 version 2](https://github.com/slipmesh/sliplib/blob/main/docs/slipmesh-yaml.md), laid over each
 other as [several files](https://github.com/slipmesh/sliplib/blob/main/docs/slipmesh-yaml.md#several-files)
 are. It writes `patches/<node>.yaml` for every node of `platform: talos`, each holding the node's
-Talos documents followed by the `awg`, `mesh`, `router` and `nftables` `ExtensionServiceConfig`
-documents and the [routing rules](#routing-rules) it generates, which `talosctl apply-config -p`
-then ships to that node. `awg` carries the config of `mesh` at `/etc/talos-extensions/awg.yaml`, for
-a node that still boots an image from before the daemon was renamed. A patch file is output only:
+Talos documents followed by the `awg`, `mesh`, `router`, `nftables` and `firewall`
+`ExtensionServiceConfig` documents and the [routing rules](#routing-rules) it generates, which
+`talosctl apply-config -p` then ships to that node. `awg` carries the files of `mesh`, its config at
+`/etc/talos-extensions/awg.yaml`, and `nftables` those of `firewall`, its template at
+`/etc/talos-extensions/nftables.conf.j2`, for a node that still boots an image from before the
+daemons were renamed. A patch file is output only:
 edit `slipmesh.yaml` and regenerate rather than editing the patch.
 
 It only reads `slipmesh.yaml`. What writes into the file - its keys, its obfuscation,
@@ -385,15 +387,15 @@ Of a `patch` document the generator reads only its `apiVersion`, `kind` and `nam
 `KubeNodeConfig`'s `annotations`, and the keys set on a generated document; every other key goes to
 Talos as written.
 
-A `patch` document may also name a generated `ExtensionServiceConfig`, `awg`, `mesh`, `router` or
-`nftables`, to add files to it: the files follow the generated ones in that same document, since
-Talos takes one document per name. It may set `configFiles` and nothing else, and no entry at a
-path the generator writes.
+A `patch` document may also name a generated `ExtensionServiceConfig`, `awg`, `mesh`, `router`,
+`nftables` or `firewall`, to add files to it: the files follow the generated ones in that same
+document, since Talos takes one document per name. It may set `configFiles` and nothing else, and no
+entry at a path the generator writes.
 
 ### Templates
 
 The `router` document carries the node's router template as `/etc/talos-extensions/router.conf.j2`,
-and the `nftables` document the `firewall` template as `/etc/talos-extensions/nftables.conf.j2`. A
+and the `firewall` document the firewall template as `/etc/talos-extensions/firewall.conf.j2`. A
 node gets the last by rank of the `template` documents of a daemon that reach it, or, where none
 does, that daemon's reference template of the `slipmesh-taloscfg` release that runs `generate`. A
 daemon on the node takes the file it is given and has no template of its own. The template a node
@@ -402,7 +404,7 @@ values, so one that would fail on a node fails `generate` instead. A template ov
 node it reaches is not checked.
 
 The values are the route classes of the network and the `vars` that reach the node, laid by rank.
-`router.yaml` carries them as `classes` and `vars`, and the `nftables` document as
+`router.yaml` carries them as `classes` and `vars`, and the `firewall` document as
 `/etc/talos-extensions/firewall.yaml`, beside the template. Neither key is written when it is
 empty, so `firewall.yaml` holds `{}` when both are.
 
@@ -514,7 +516,7 @@ cargo test --tests --config "target.'cfg(target_os = \"linux\")'.runner = 'unsha
 cargo fmt --all -- --check
 cargo clippy --all-targets --all-features -- -D warnings
 # the build taloscfg uses: features unify across the workspace, so only these packages alone show it
-cargo clippy -p common -p router -p nftables -p taloscfg --all-targets --no-default-features -- -D warnings
+cargo clippy -p common -p router -p firewall -p taloscfg --all-targets --no-default-features -- -D warnings
 cargo deny --locked check licenses bans sources
 ```
 

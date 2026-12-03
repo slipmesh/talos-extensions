@@ -6,10 +6,10 @@ FROM scratch
 ARG TARGETARCH
 COPY target/${TARGETARCH}/release/mesh \
      target/${TARGETARCH}/release/router \
-     target/${TARGETARCH}/release/nftables \
+     target/${TARGETARCH}/release/firewall \
      target/${TARGETARCH}/release/slipmesh-taloscfg \
      /usr/local/bin/
 COPY extension-services/mesh.yaml \
      extension-services/router.yaml \
-     extension-services/nftables.yaml \
+     extension-services/firewall.yaml \
      /usr/local/etc/containers/

@@ -17,7 +17,7 @@ use std::path::Path;
 use tokio::sync::Mutex;
 
 /// Relative to this service's own entrypoint directory: the extension stages its static `nft` in
-/// `/usr/local/lib/containers/nftables/` beside this binary, as `router/src/main.rs`'s `BIRD_BIN`
+/// `/usr/local/lib/containers/firewall/` beside this binary, as `router/src/main.rs`'s `BIRD_BIN`
 /// does for `bird`.
 pub const NFT_BIN: &str = "./nft";
 

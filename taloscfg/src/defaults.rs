@@ -3,8 +3,7 @@
 //! a node that none reaches gets.
 
 /// A daemon with a reference template, as the `template` command and a `template` document name
-/// it. `firewall` is the daemon of the `nftables` service: this is the one place the two names
-/// meet.
+/// it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, clap::ValueEnum, serde::Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Service {
@@ -13,11 +12,11 @@ pub enum Service {
 }
 
 impl Service {
-    /// The `ExtensionServiceConfig` the template is a file of.
+    /// The daemon, and the `ExtensionServiceConfig` the template is a file of.
     pub const fn name(self) -> &'static str {
         match self {
             Self::Router => "router",
-            Self::Firewall => "nftables",
+            Self::Firewall => "firewall",
         }
     }
 
@@ -25,7 +24,7 @@ impl Service {
     pub const fn mount_path(self) -> &'static str {
         match self {
             Self::Router => router::bird_conf::TEMPLATE_PATH,
-            Self::Firewall => nftables::template::TEMPLATE_PATH,
+            Self::Firewall => firewall::template::TEMPLATE_PATH,
         }
     }
 
@@ -33,7 +32,7 @@ impl Service {
     pub fn reference(self) -> &'static str {
         match self {
             Self::Router => router::bird_conf::REFERENCE_TEMPLATE,
-            Self::Firewall => nftables::template::REFERENCE_TEMPLATE,
+            Self::Firewall => firewall::template::REFERENCE_TEMPLATE,
         }
     }
 
@@ -66,10 +65,7 @@ impl Service {
 /// Reads as the `daemon` of a `template` document and the word the `template` command takes.
 impl std::fmt::Display for Service {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.write_str(match self {
-            Self::Router => "router",
-            Self::Firewall => "firewall",
-        })
+        f.write_str(self.name())
     }
 }
 

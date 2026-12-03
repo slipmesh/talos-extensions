@@ -2,7 +2,7 @@
 //! knows them, and merged into what one host gets.
 
 use crate::defaults::Service;
-use crate::patch_file::MESH_DOCUMENTS;
+use crate::patch_file::{FIREWALL_DOCUMENTS, MESH_DOCUMENTS};
 use crate::talos::{self, AddedToGenerated, Annotations, Identity};
 use anyhow::{Context, Result, bail};
 use common::daemon::ROUTER_CONFIG_PATH;
@@ -12,7 +12,7 @@ use sliplib_yaml::Value;
 /// The `ExtensionServiceConfig`s the generator makes, by name, with the files it writes there. Talos
 /// keeps `name` unique per `kind`, so a `patch` document of one of these names is that same
 /// document: it may add files to it, and nothing else - not a file the generator writes.
-const GENERATED: [(&str, &[&str]); 4] = [
+const GENERATED: [(&str, &[&str]); 5] = [
     (MESH_DOCUMENTS[0].0, &[MESH_DOCUMENTS[0].1]),
     (MESH_DOCUMENTS[1].0, &[MESH_DOCUMENTS[1].1]),
     (
@@ -20,11 +20,12 @@ const GENERATED: [(&str, &[&str]); 4] = [
         &[ROUTER_CONFIG_PATH, Service::Router.mount_path()],
     ),
     (
-        Service::Firewall.name(),
-        &[
-            Service::Firewall.mount_path(),
-            nftables::template::CONFIG_PATH,
-        ],
+        FIREWALL_DOCUMENTS[0].0,
+        &[FIREWALL_DOCUMENTS[0].1, firewall::template::CONFIG_PATH],
+    ),
+    (
+        FIREWALL_DOCUMENTS[1].0,
+        &[FIREWALL_DOCUMENTS[1].1, firewall::template::CONFIG_PATH],
     ),
 ];
 
@@ -314,7 +315,7 @@ nodes:
             kind,
             vec!["kind: invalid type".to_owned(), format!("at line {line}")],
         ));
-        for name in ["awg", "mesh", "router", "nftables"] {
+        for name in ["awg", "mesh", "router", "nftables", "firewall"] {
             cases.push((
                 generated_with(name, "environment:\n  - RUST_LOG=debug\n"),
                 vec!["configFiles".to_owned(), name.to_owned()],
@@ -325,8 +326,10 @@ nodes:
             ("mesh", common::daemon::MESH_CONFIG_PATH),
             ("router", ROUTER_CONFIG_PATH),
             ("router", router::bird_conf::TEMPLATE_PATH),
-            ("nftables", nftables::template::TEMPLATE_PATH),
-            ("nftables", nftables::template::CONFIG_PATH),
+            ("nftables", "/etc/talos-extensions/nftables.conf.j2"),
+            ("nftables", firewall::template::CONFIG_PATH),
+            ("firewall", "/etc/talos-extensions/firewall.conf.j2"),
+            ("firewall", firewall::template::CONFIG_PATH),
         ] {
             cases.push((
                 generated_with(

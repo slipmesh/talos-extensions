@@ -1,9 +1,9 @@
 //! One host's patch file: the `patch` documents aimed at it, then the `ExtensionServiceConfig`
-//! documents the generator makes - `awg` and `mesh`, then `router`, each carrying that daemon's
-//! config once the daemon's own `validate()` accepts it, the `router` one with the node's router template, then
-//! `nftables` with its firewall template and `firewall.yaml` - and in each any files the `patch`
-//! documents add to it. After those documents, a `RoutingRuleConfig` for each rule of a route
-//! class.
+//! documents the generator makes - `awg` and `mesh`, each carrying the `mesh` daemon's config once
+//! its own `validate()` accepts it, `router` likewise with the node's router template, then
+//! `nftables` and `firewall`, each with the node's firewall template and `firewall.yaml` - and in
+//! each any files the `patch` documents add to it. After those documents, a `RoutingRuleConfig` for
+//! each rule of a route class.
 
 use crate::defaults::Service;
 use crate::documents::{Listener, TalosSettings, Template};
@@ -32,6 +32,13 @@ pub(crate) const MESH_DOCUMENTS: [(&str, &str); 2] = [
     ("mesh", MESH_CONFIG_PATH),
 ];
 
+/// The `ExtensionServiceConfig` documents of the `firewall` daemon, by name, with where each mounts
+/// its template: `nftables` for an image from before the rename.
+pub(crate) const FIREWALL_DOCUMENTS: [(&str, &str); 2] = [
+    ("nftables", "/etc/talos-extensions/nftables.conf.j2"),
+    (Service::Firewall.name(), Service::Firewall.mount_path()),
+];
+
 /// The generated `ExtensionServiceConfig` document `name`, holding `files`.
 fn render_extension_service_document(name: &str, files: Vec<ServiceFile>) -> Result<String> {
     sliplib_yaml::to_string(&ExtensionServiceConfig::new(name, files))
@@ -58,19 +65,21 @@ fn added_files(added: Option<&HostDocument>) -> Vec<ServiceFile> {
         .collect()
 }
 
-/// The files of the `nftables` document: the template, its config, and the files `added`.
-fn nftables_config_files(
+/// The files of a `firewall` document: the template at `template_path`, its config, and the files
+/// `added`.
+fn firewall_config_files(
+    template_path: &str,
     template: &str,
     values: &Values,
     added: Vec<ServiceFile>,
 ) -> Result<Vec<ServiceFile>> {
     let generated = [
         ConfigFile {
-            mount_path: Service::Firewall.mount_path().to_owned(),
+            mount_path: template_path.to_owned(),
             content: template.to_owned(),
         },
         ConfigFile {
-            mount_path: nftables::template::CONFIG_PATH.to_owned(),
+            mount_path: firewall::template::CONFIG_PATH.to_owned(),
             content: sliplib_yaml::to_string(values)?,
         },
     ];
@@ -93,8 +102,8 @@ fn validate_router_template(template: &str, cfg: &RouterConfig, values: &Values)
 /// its states: none, as at boot; present; present with no address yet, as while IPv6 duplicate
 /// address detection runs. The text is not kept.
 fn validate_firewall_template(template: &str, values: &Values) -> Result<()> {
-    use nftables::template::{Uplink, Uplinks};
-    let template = nftables::template::compile(template.to_owned())?;
+    use firewall::template::{Uplink, Uplinks};
+    let template = firewall::template::compile(template.to_owned())?;
     let states = |interface: &str, address: &str| {
         let uplink = |addresses: Vec<std::net::IpAddr>| {
             Some(Uplink {
@@ -114,7 +123,7 @@ fn validate_firewall_template(template: &str, values: &Values) -> Result<()> {
                 ipv4: ipv4.clone(),
                 ipv6,
             };
-            nftables::template::render(&template, &uplinks, values)?;
+            firewall::template::render(&template, &uplinks, values)?;
         }
     }
     Ok(())
@@ -275,11 +284,13 @@ fn render_node(
         Service::Router.name(),
         router,
     )?);
-    let nftables_added = added_files(take_added(&mut patches, Service::Firewall.name()).as_ref());
-    generated.push(render_extension_service_document(
-        Service::Firewall.name(),
-        nftables_config_files(&templates.firewall, &values, nftables_added)?,
-    )?);
+    for (name, template_path) in FIREWALL_DOCUMENTS {
+        let added = added_files(take_added(&mut patches, name).as_ref());
+        generated.push(render_extension_service_document(
+            name,
+            firewall_config_files(template_path, &templates.firewall, &values, added)?,
+        )?);
+    }
 
     let patches = publish_annotations(
         patches,
@@ -403,11 +414,10 @@ content: "table inet x {{}}"
         assert!(mesh < a.find("name: router").unwrap(), "{a}");
         assert!(content(&generated_document(&a, "mesh").unwrap()).contains("mesh-b"));
         assert!(generated_document(&a, "router").is_some());
-        assert!(generated_document(&a, "nftables").is_some());
-        assert!(
-            a.find("name: router").unwrap() < a.find("name: nftables").unwrap(),
-            "{a}"
-        );
+        let router = a.find("name: router").unwrap();
+        let nftables = a.find("name: nftables\n").expect(&a);
+        let firewall = a.find("name: firewall\n").expect(&a);
+        assert!(router < nftables && nftables < firewall, "{a}");
         assert!(!a.contains("\n\n---\n") && !a.ends_with("\n\n"), "{a}");
     }
 
@@ -533,7 +543,7 @@ content: "table inet x {{}}"
         };
         for config in [
             config_at(&a, "router", ROUTER_CONFIG_PATH).unwrap(),
-            config_at(&a, "nftables", nftables::template::CONFIG_PATH).unwrap(),
+            config_at(&a, "firewall", firewall::template::CONFIG_PATH).unwrap(),
         ] {
             assert_eq!(config["classes"], classes, "{a}");
             assert_eq!(config["vars"], source("203.0.113.0/26"), "{a}");
@@ -659,30 +669,64 @@ content: "table inet x {{}}"
     const AWG_PATH: &str = "/etc/talos-extensions/awg.yaml";
     const EXTRA: &str = "/etc/talos-extensions/extra";
 
+    const NFTABLES_TEMPLATE_PATH: &str = "/etc/talos-extensions/nftables.conf.j2";
+    const FIREWALL_TEMPLATE_PATH: &str = "/etc/talos-extensions/firewall.conf.j2";
+
     #[test]
-    fn files_added_to_awg_or_mesh_follow_the_config_in_that_document_alone() {
-        for (name, other) in [("awg", "mesh"), ("mesh", "awg")] {
+    fn the_nftables_and_firewall_documents_carry_the_same_files_each_template_at_its_own_path() {
+        let a = rendered("a");
+        let config = firewall::template::CONFIG_PATH;
+        assert_eq!(
+            mount_paths(&a, "nftables"),
+            [[NFTABLES_TEMPLATE_PATH, config]],
+            "{a}"
+        );
+        assert_eq!(
+            mount_paths(&a, "firewall"),
+            [[FIREWALL_TEMPLATE_PATH, config]],
+            "{a}"
+        );
+        let contents = |name| {
+            generated_document(&a, name).unwrap()["configFiles"]
+                .as_sequence()
+                .unwrap()
+                .iter()
+                .map(|file| file["content"].clone())
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(contents("nftables"), contents("firewall"));
+    }
+
+    #[test]
+    fn files_added_to_one_document_of_a_pair_follow_its_files_in_that_document_alone() {
+        let config = firewall::template::CONFIG_PATH;
+        let generated = |name: &str| match name {
+            "awg" => vec![AWG_PATH],
+            "mesh" => vec![MESH_CONFIG_PATH],
+            "nftables" => vec![NFTABLES_TEMPLATE_PATH, config],
+            _ => vec![FIREWALL_TEMPLATE_PATH, config],
+        };
+        for (name, other) in [
+            ("awg", "mesh"),
+            ("mesh", "awg"),
+            ("nftables", "firewall"),
+            ("firewall", "nftables"),
+        ] {
             let raw = format!(
                 "{}{}",
                 with_router_files(&[("", TEMPLATE)]),
                 adding_to(name)
             );
             let a = render_raw(&raw, "a").unwrap();
-            let config = |name| {
-                if name == "awg" {
-                    AWG_PATH
-                } else {
-                    MESH_CONFIG_PATH
-                }
-            };
-            assert_eq!(mount_paths(&a, name), [[config(name), EXTRA]], "{a}");
-            assert_eq!(mount_paths(&a, other), [[config(other)]], "{a}");
+            let added = [generated(name), vec![EXTRA]].concat();
+            assert_eq!(mount_paths(&a, name), [added], "{a}");
+            assert_eq!(mount_paths(&a, other), [generated(other)], "{a}");
         }
     }
 
-    /// The paths and contents of the files of `file`'s `nftables` document.
-    fn nftables_files(file: &str) -> Vec<(String, String)> {
-        generated_document(file, "nftables").unwrap()["configFiles"]
+    /// The paths and contents of the files of `file`'s `firewall` document.
+    fn firewall_files(file: &str) -> Vec<(String, String)> {
+        generated_document(file, "firewall").unwrap()["configFiles"]
             .as_sequence()
             .unwrap()
             .iter()
@@ -700,15 +744,15 @@ content: "table inet x {{}}"
         let raw = format!(
             "{}{}",
             with_router_files(&[("", TEMPLATE)]),
-            adding_to("nftables")
+            adding_to("firewall")
         );
-        let b = nftables_files(&render_raw(&raw, "b").unwrap());
+        let b = firewall_files(&render_raw(&raw, "b").unwrap());
         let paths: Vec<&str> = b.iter().map(|(p, _)| p.as_str()).collect();
         assert_eq!(
             paths,
             [
-                nftables::template::TEMPLATE_PATH,
-                nftables::template::CONFIG_PATH,
+                firewall::template::TEMPLATE_PATH,
+                firewall::template::CONFIG_PATH,
                 "/etc/talos-extensions/extra",
             ]
         );
@@ -721,16 +765,16 @@ content: "table inet x {{}}"
         let start = raw.find("  classes:\n").unwrap();
         let end = raw.find("mesh:\n").unwrap();
         let raw = format!("{}{}", &raw[..start], &raw[end..]);
-        let b = nftables_files(&render_raw(&raw, "b").unwrap());
+        let b = firewall_files(&render_raw(&raw, "b").unwrap());
         assert_eq!(
             b,
             [
                 (
-                    nftables::template::TEMPLATE_PATH.to_owned(),
+                    firewall::template::TEMPLATE_PATH.to_owned(),
                     Service::Firewall.reference().to_owned()
                 ),
                 (
-                    nftables::template::CONFIG_PATH.to_owned(),
+                    firewall::template::CONFIG_PATH.to_owned(),
                     "{}\n".to_owned()
                 ),
             ]
@@ -932,14 +976,14 @@ content: "table inet x {{}}"
     }
 
     #[test]
-    fn the_nftables_document_carries_the_nodes_firewall_template_as_written() {
+    fn the_firewall_document_carries_the_nodes_firewall_template_as_written() {
         let a = rendered("a");
-        let document = generated_document(&a, "nftables").unwrap();
+        let document = generated_document(&a, "firewall").unwrap();
         let template = document["configFiles"]
             .as_sequence()
             .unwrap()
             .iter()
-            .find(|f| f["mountPath"] == nftables::template::TEMPLATE_PATH)
+            .find(|f| f["mountPath"] == firewall::template::TEMPLATE_PATH)
             .unwrap();
         assert_eq!(template["content"], "table inet x {}");
     }

@@ -1,8 +1,8 @@
 //! Following the uplinks against the kernel, in a network namespace of the test's own. Run as the
 //! README's Development section says.
 
-use nftables::follow::{follow, lookup};
-use nftables::template::{Uplink, Uplinks};
+use firewall::follow::{follow, lookup};
+use firewall::template::{Uplink, Uplinks};
 use sliplib_net::route::{self as rt, RtClient};
 use sliplib_net::testing::{ip, own_network_namespace};
 use std::time::Duration;

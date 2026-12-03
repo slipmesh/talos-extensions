@@ -22,7 +22,7 @@ use taloscfg::{defaults, patch_file, patches};
     name = env!("CARGO_BIN_NAME"),
     bin_name = env!("CARGO_BIN_NAME"),
     version,
-    about = "Generates Talos machine-config patches for mesh/router/nftables from the files of slipmesh.yaml"
+    about = "Generates Talos machine-config patches for mesh/router/firewall from the files of slipmesh.yaml"
 )]
 struct Cli {
     #[command(subcommand)]
