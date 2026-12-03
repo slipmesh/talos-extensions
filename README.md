@@ -182,6 +182,7 @@ still running 8 s later is killed, ahead of Talos's own SIGKILL at 10 s.
 
 - `node.loopback_addresses` - this node's own IPv4+IPv6 loopback identity;
 - `bgp_peers` - every other mesh node's name + IPv6 loopback;
+- `ospf` - `hello_s`, `dead_s` and `cost` of the mesh interfaces;
 - `ospf_interfaces` - interface names, or a prefix and `*` like `"mesh-*"` - fed straight into
   BIRD's own `interface` clause;
 - `direct_interfaces` - interfaces whose own addresses should be announced (`protocol direct`);
@@ -213,6 +214,7 @@ it:
 | `announce` | `{net}` each |
 | `learn` | the `learn` CIDRs, each with BIRD's `+` |
 | `bfd` | `{min_rx_ms, min_tx_ms, multiplier}`, or none |
+| `ospf` | `{hello_s, dead_s, cost}` |
 | `classes` | the route classes by name: `protocol`; `table`, or none; `rules` by name, each `{priority, mark, lookup}`, `mark` as `{value, mask}` in `0x` form, or none, and `lookup` `main`, or none for the class's table. Empty without `classes` |
 | `vars` | `vars` as YAML reads it, empty without it |
 

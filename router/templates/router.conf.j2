@@ -128,7 +128,7 @@ protocol ospf v3 mesh6 {
     area 0 {
         interface "{{ router_loopback_iface }}" { stub yes; };
 {%- for iface in ospf_interfaces %}
-        interface {{ iface.pattern }} { type ptp;{% if iface.bfd %} bfd on;{% endif %} };
+        interface {{ iface.pattern }} { type ptp; hello {{ ospf.hello_s }}; dead {{ ospf.dead_s }}; cost {{ ospf.cost }};{% if iface.bfd %} bfd on;{% endif %} };
 {%- endfor %}
     };
 }
