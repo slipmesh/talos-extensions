@@ -28,7 +28,8 @@ async fn main() -> Result<()> {
             }
         }
     })
-    .await
+    .await?;
+    Ok(())
 }
 
 async fn run() -> Result<()> {

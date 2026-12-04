@@ -33,7 +33,8 @@ async fn main() -> Result<()> {
     // this process's stdio, so both daemons' logs land in the same place.
     sliplib_runtime::init_tracing();
     tracing::info!("{} {}", env!("CARGO_BIN_NAME"), env!("CARGO_PKG_VERSION"));
-    sliplib_runtime::serve("router", SHUTDOWN_TIMEOUT, run).await
+    sliplib_runtime::serve("router", SHUTDOWN_TIMEOUT, run).await?;
+    Ok(())
 }
 
 async fn run(shutdown: Shutdown) -> Result<()> {
