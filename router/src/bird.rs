@@ -3,7 +3,7 @@
 
 use anyhow::Result;
 use sliplib_config::Prefix;
-use sliplib_config::router::ROUTER_LOOPBACK;
+use sliplib_config::router::{InterfacePattern, ROUTER_LOOPBACK};
 use sliplib_net::IpNet;
 use sliplib_net::route::RtClient;
 use std::collections::HashSet;
@@ -40,10 +40,19 @@ fn ospf_configured_interfaces(show_ospf_interface_output: &str) -> HashSet<&str>
         .collect()
 }
 
+/// The interfaces `protocols_healthy` expects OSPF on: `router-lo`, whose clause the template writes
+/// by name, and every `ospf_interfaces` entry that names one interface - a glob has no single name
+/// to look for.
+pub fn exact_ospf_interfaces(ospf_interfaces: &[InterfacePattern]) -> Vec<String> {
+    std::iter::once(ROUTER_LOOPBACK)
+        .chain(ospf_interfaces.iter().filter_map(InterfacePattern::name))
+        .map(str::to_owned)
+        .collect()
+}
+
 /// True if BIRD's live state (queried fresh via `birdc show ...`, never the rendered config text)
 /// shows no protocol stuck in `Error: No listening socket`, and every name in
-/// `exact_ospf_ifaces` (the patterns' `name()`s: a glob has no single expected name to diff against
-/// here) has a working OSPF interface attached.
+/// `exact_ospf_ifaces` has a working OSPF interface attached.
 /// Both are symptoms of the same interface-notification race `force_reconfigure`'s doc comment
 /// describes - a config that already lists an interface/peer doesn't mean BIRD's interface manager
 /// actually caught up to it yet.
@@ -51,9 +60,6 @@ pub async fn protocols_healthy(exact_ospf_ifaces: &[String]) -> Result<bool> {
     let protocols = birdc("show protocols").await?;
     if has_no_listening_socket(&protocols) {
         return Ok(false);
-    }
-    if exact_ospf_ifaces.is_empty() {
-        return Ok(true);
     }
     let ospf = birdc("show ospf interface").await?;
     let configured = ospf_configured_interfaces(&ospf);
@@ -95,6 +101,14 @@ pub async fn ensure_loopback(rt: &RtClient, addresses: &[Prefix]) -> Result<()> 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_watchdog_checks_router_lo_and_every_interface_named_exactly() {
+        let patterns: Vec<InterfacePattern> = ["mesh-*", "lan0"]
+            .map(|p| InterfacePattern::try_from(p.to_owned()).unwrap())
+            .into();
+        assert_eq!(exact_ospf_interfaces(&patterns), [ROUTER_LOOPBACK, "lan0"]);
+    }
 
     // Real `birdc` output of BIRD 3.4.0, from a container with the "strict bind yes local address
     // not present yet" state reproduced; trailing spaces trimmed, and each interface block cut
