@@ -75,7 +75,8 @@ pub async fn force_reconfigure() -> Result<()> {
 
 /// Ensures the dedicated router loopback (`router-lo`, a dummy interface) exists and holds exactly
 /// `addresses`: `ensure_addresses` removes every address it is not given, the kernel's own
-/// link-local included, so the link-local OSPFv3 needs on it has to be in the list.
+/// link-local included, so the link-local OSPFv3 needs on it has to be in the list. The link goes
+/// up first: the kernel adds its link-local when it does.
 ///
 /// Deliberately does **not** attempt to write `net.ipv6.conf.router-lo.keep_addr_on_down` itself:
 /// an extension-service container may not write `/proc/sys` on a real node, as `ext-mesh` found
@@ -85,9 +86,9 @@ pub async fn force_reconfigure() -> Result<()> {
 /// created after that sysctl is applied) with no code needed here at all.
 pub async fn ensure_loopback(rt: &RtClient, addresses: &[Prefix]) -> Result<()> {
     let (index, _created) = rt.ensure_link(ROUTER_LOOPBACK, "dummy").await?;
+    rt.set_up(index).await?;
     let addresses: Vec<IpNet> = addresses.iter().map(|prefix| prefix.0).collect();
     rt.ensure_addresses(index, &addresses).await?;
-    rt.set_up(index).await?;
     Ok(())
 }
 
