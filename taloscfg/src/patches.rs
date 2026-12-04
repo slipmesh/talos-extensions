@@ -8,11 +8,14 @@ use common::daemon::{MESH_CONFIG_PATH, ROUTER_CONFIG_PATH};
 use sliplib_config::v2::{AimedDocument, ClassName, File, Name};
 use sliplib_yaml::Value;
 
+/// The mesh daemon's `ExtensionServiceConfig`: it takes no template, so it is no [`Service`].
+pub(crate) const MESH_SERVICE: &str = "mesh";
+
 /// The `ExtensionServiceConfig`s the generator makes, by name, with the files it writes there. Talos
 /// keeps `name` unique per `kind`, so a `patch` document of one of these names is that same
 /// document: it may add files to it, and nothing else - not a file the generator writes.
 const GENERATED: [(&str, &[&str]); 3] = [
-    ("mesh", &[MESH_CONFIG_PATH]),
+    (MESH_SERVICE, &[MESH_CONFIG_PATH]),
     (
         Service::Router.name(),
         &[ROUTER_CONFIG_PATH, Service::Router.mount_path()],
@@ -29,8 +32,7 @@ const GENERATED: [(&str, &[&str]); 3] = [
 /// One Talos document as it goes into one host's patch file; its comments stay in `slipmesh.yaml`.
 #[derive(Debug, PartialEq)]
 pub(crate) struct HostDocument {
-    /// `kind`, plus `/name` when the document has one.
-    pub identity: String,
+    pub identity: Identity,
     /// Where the documents merged into it stand in the files, for a refusal to name.
     pub origin: String,
     pub value: Value,
@@ -164,7 +166,7 @@ pub(crate) fn for_host(files: &File, host: &str) -> Result<Vec<HostDocument>> {
             let origin = merged.places.join(" and ");
             talos::contents_as_text(&mut merged.value).with_context(|| origin.clone())?;
             Ok(HostDocument {
-                identity: merged.identity.to_string(),
+                identity: merged.identity.clone(),
                 origin,
                 value: merged.value,
             })
@@ -292,7 +294,7 @@ nodes:
         let identities: Vec<_> = for_host(&parsed, "node-a")
             .unwrap()
             .into_iter()
-            .map(|d| d.identity)
+            .map(|d| d.identity.kind.unwrap())
             .collect();
         assert_eq!(
             identities,
@@ -322,7 +324,7 @@ nodes:
             ("mesh", common::daemon::MESH_CONFIG_PATH),
             ("router", ROUTER_CONFIG_PATH),
             ("router", router::bird_conf::TEMPLATE_PATH),
-            ("firewall", "/etc/talos-extensions/firewall.conf.j2"),
+            ("firewall", firewall::template::TEMPLATE_PATH),
             ("firewall", firewall::template::CONFIG_PATH),
         ] {
             cases.push((
