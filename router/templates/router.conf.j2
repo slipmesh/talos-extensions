@@ -110,13 +110,11 @@ protocol kernel kernel_egress{{ family }} {
      whether or not packets still cross it. #}
 protocol bfd {
 {%- for iface in ospf_interfaces %}
-{%- if iface.bfd %}
     interface {{ iface.pattern }} {
         min rx interval {{ bfd.min_rx_ms }} ms;
         min tx interval {{ bfd.min_tx_ms }} ms;
         multiplier {{ bfd.multiplier }};
     };
-{%- endif %}
 {%- endfor %}
 }
 {%- endif %}
@@ -128,7 +126,7 @@ protocol ospf v3 mesh6 {
     area 0 {
         interface "{{ router_loopback_iface }}" { stub yes; };
 {%- for iface in ospf_interfaces %}
-        interface {{ iface.pattern }} { type ptp; hello {{ ospf.hello_s }}; dead {{ ospf.dead_s }}; cost {{ ospf.cost }};{% if iface.bfd %} bfd on;{% endif %} };
+        interface {{ iface.pattern }} { type ptp; hello {{ ospf.hello_s }}; dead {{ ospf.dead_s }}; cost {{ ospf.cost }};{% if bfd %} bfd on;{% endif %} };
 {%- endfor %}
     };
 }

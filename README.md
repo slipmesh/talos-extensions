@@ -208,7 +208,7 @@ it:
 | `loopback`, `ipv6_loopback` | this node's loopbacks |
 | `as_number` | `bgp_as` |
 | `router_loopback_iface` | the dummy interface carrying the loopbacks, `router-lo` |
-| `ospf_interfaces` | `{pattern, bfd}` each: the entry as an `interface` clause takes it, and whether BFD is asked for on it |
+| `ospf_interfaces` | `{pattern}` each: the entry as an `interface` clause takes it; `router-lo` left out |
 | `bgp_peers` | `{protocol_id, address}` each |
 | `direct_interfaces` | `{protocol_id, pattern}` each |
 | `announce` | `{net}` each |
