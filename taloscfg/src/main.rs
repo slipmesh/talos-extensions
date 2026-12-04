@@ -31,7 +31,7 @@ struct Cli {
 
 #[derive(Subcommand)]
 enum Command {
-    /// Compute and write patches/<node>.yaml for one or every node of `talos` in the files.
+    /// Compute and write `patches/<node>.yaml` for one or every node of `talos` in the files.
     Generate {
         /// Only this node's patch file, instead of every node's; a node of `talos`. Only the
         /// secrets this node's config needs have to be written in the files.

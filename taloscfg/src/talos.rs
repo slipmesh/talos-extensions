@@ -15,7 +15,7 @@ pub const ROUTING_RULE_CONFIG: &str = "RoutingRuleConfig";
 
 /// What Talos keys a document by: two documents of one identity are one document. Every other key
 /// passes unread.
-#[derive(Deserialize, Debug, PartialEq, Eq)]
+#[derive(Deserialize, Debug, Clone, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub struct Identity {
     #[serde(default, deserialize_with = "string")]
@@ -47,13 +47,10 @@ fn string<'de, D: serde::Deserializer<'de>>(deserializer: D) -> Result<Option<St
     Ok(Option::<Text>::deserialize(deserializer)?.map(|text| text.0))
 }
 
-impl std::fmt::Display for Identity {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.write_str(self.kind.as_deref().unwrap_or_default())?;
-        if let Some(name) = &self.name {
-            write!(f, "/{name}")?;
-        }
-        Ok(())
+impl Identity {
+    /// Of `kind` and `name`, whatever its `apiVersion`.
+    pub fn is(&self, kind: &str, name: Option<&str>) -> bool {
+        self.kind.as_deref() == Some(kind) && self.name.as_deref() == name
     }
 }
 

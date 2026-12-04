@@ -70,7 +70,7 @@ interfaces:
       h4: 1003
       s3: 60                           # junk size, cookie-reply packets
       s4: 20                           # junk size, transport (data) packets; lowers the MTU that fits
-      i1: "5-10"                       # decoy/cover packet header spec
+      i1: "<b 0xabcd><r 16>"           # decoy/cover packet header spec
       header_protection_key: "...base64, same wire format as private_key..."  # every peer needs it
       content_padding_addition: 0-128  # bytes; a number or a range, ends up to 65535
       rekey_after_time: 100-140        # seconds

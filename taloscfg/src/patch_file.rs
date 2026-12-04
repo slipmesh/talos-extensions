@@ -6,7 +6,7 @@
 
 use crate::defaults::Service;
 use crate::documents::{Listener, TalosSettings, Template};
-use crate::patches::{self, HostDocument};
+use crate::patches::{self, HostDocument, MESH_SERVICE};
 use crate::talos::{self, ConfigFile, ExtensionServiceConfig, ServiceFile};
 use anyhow::{Context, Result};
 use common::daemon::{
@@ -33,8 +33,9 @@ fn render_extension_service_document(name: &str, files: Vec<ServiceFile>) -> Res
 /// The `patch` documents in `patches` that add to the generated document `name`, merged - taken
 /// out of `patches`, since Talos takes one document per name and the generated one carries them.
 fn take_added(patches: &mut Vec<HostDocument>, name: &str) -> Option<HostDocument> {
-    let identity = format!("ExtensionServiceConfig/{name}");
-    let index = patches.iter().position(|p| p.identity == identity)?;
+    let index = patches
+        .iter()
+        .position(|p| p.identity.is(talos::EXTENSION_SERVICE_CONFIG, Some(name)))?;
     Some(patches.remove(index))
 }
 
@@ -126,7 +127,7 @@ struct RouterFile<'a> {
 fn publish_annotations(patches: Vec<HostDocument>, annotations: Mapping) -> Vec<Value> {
     let given = patches
         .iter()
-        .position(|p| p.identity == talos::KUBE_NODE_CONFIG);
+        .position(|p| p.identity.is(talos::KUBE_NODE_CONFIG, None));
     let mut documents: Vec<Value> = patches.into_iter().map(|patch| patch.value).collect();
     let index = given.unwrap_or_else(|| {
         documents.push(talos::kube_node_config());
@@ -237,7 +238,7 @@ fn render_node(
         mount_path: MESH_CONFIG_PATH.to_owned(),
         content: sliplib_yaml::to_string(&mesh_cfg)?,
     }))
-    .chain(added_files(take_added(&mut patches, "mesh").as_ref()))
+    .chain(added_files(take_added(&mut patches, MESH_SERVICE).as_ref()))
     .collect();
     let router = [
         ConfigFile {
@@ -264,7 +265,7 @@ fn render_node(
         added_files(take_added(&mut patches, Service::Firewall.name()).as_ref()),
     )?;
     let generated = vec![
-        render_extension_service_document("mesh", mesh)?,
+        render_extension_service_document(MESH_SERVICE, mesh)?,
         render_extension_service_document(Service::Router.name(), router)?,
         render_extension_service_document(Service::Firewall.name(), firewall)?,
     ];
