@@ -5,6 +5,25 @@ All notable changes to this project will be documented in this file.
 This project adheres to [Keep a Changelog](https://keepachangelog.com/en/1.0.0/)
 and follows [Semantic Versioning](https://semver.org/).
 
+## [1.15.0-beta.0+sm.12] - 2026-12-04
+
+### Breaking changes 💥
+
+- Render the ospf timers and cost from router.yaml (#208)
+- Render router-lo's ospf clause once, the stub one (#210)
+- Give router-lo the addresses router.yaml lists (#211)
+- Take sliplib v0.35.0 (#212)
+
+### Build system 🛠️
+
+- Update non-major (main) (#204)
+- Take sliplib v0.36.0 (#214)
+
+### Changed 🔧
+
+- Ask birdc for the interfaces of every ospf protocol (#207)
+- Key a host's documents by their talos identity (#213)
+
 ## [1.15.0-beta.0+sm.11] - 2026-12-03
 
 ### Breaking changes 💥
