@@ -87,8 +87,7 @@ async fn prepare() -> Result<(config::RouterConfig, Option<MetricsConfig>)> {
     );
 
     let rt = RtClient::connect().context("failed to open rtnetlink socket")?;
-    let loopbacks = cfg.node.loopback_addresses;
-    bird::ensure_loopback(&rt, loopbacks.ipv4.0.addr(), loopbacks.ipv6.0.addr())
+    bird::ensure_loopback(&rt, &cfg.router_loopback_addresses)
         .await
         .with_context(|| format!("failed to converge {}", config::ROUTER_LOOPBACK))?;
 

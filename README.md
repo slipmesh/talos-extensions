@@ -181,6 +181,8 @@ still running 8 s later is killed, ahead of Talos's own SIGKILL at 10 s.
 `router.yaml` declares the whole topology:
 
 - `node.loopback_addresses` - this node's own IPv4+IPv6 loopback identity;
+- `router_loopback_addresses` - every address of `router-lo`, the dummy interface `router` creates,
+  applied as written; any other address there is removed;
 - `bgp_peers` - every other mesh node's name + IPv6 loopback;
 - `ospf` - `hello_s`, `dead_s` and `cost` of the mesh interfaces;
 - `ospf_interfaces` - interface names, or a prefix and `*` like `"mesh-*"` - fed straight into

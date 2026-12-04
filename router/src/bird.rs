@@ -2,11 +2,11 @@
 //! what they find.
 
 use anyhow::Result;
+use sliplib_config::Prefix;
 use sliplib_config::router::ROUTER_LOOPBACK;
-use sliplib_net::Ipv6Net;
+use sliplib_net::IpNet;
 use sliplib_net::route::RtClient;
 use std::collections::HashSet;
-use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
 use std::path::Path;
 
 /// This daemon spawns `bird` itself (see `main.rs`) and always launches it with `-s
@@ -73,18 +73,10 @@ pub async fn force_reconfigure() -> Result<()> {
     birdc("configure").await.map(drop)
 }
 
-/// Ensures the dedicated router loopback (`router-lo`, a dummy interface) exists and carries this
-/// node's IPv4 loopback /32, IPv6 loopback /128, and a deterministic IPv6 link-local - all three
-/// in one `ensure_addresses` call, which removes every address it is not given.
-///
-/// The link-local is not optional: OSPFv3 (RFC 5340) sources every packet it sends from an
-/// interface's link-local address, even on a `stub yes` interface that never sends Hello, so
-/// without one BIRD never registers `router-lo` as an OSPF interface at all - silently, with no
-/// log line - and never originates this node's stub network. A dummy interface normally gets one
-/// for free from the kernel's own EUI-64 autoconfiguration, but passing only the global /128 in
-/// `ensure_addresses`'s desired set would delete that autoconfigured address as "stale" (every
-/// address of a given family not in the desired set gets removed) - deriving one explicitly here
-/// keeps a link-local present instead of depending on the kernel to generate and then keep one.
+/// Ensures the dedicated router loopback (`router-lo`, a dummy interface) exists and holds exactly
+/// `addresses`: `ensure_addresses` removes every address it is not given, the kernel's own
+/// link-local included, so the link-local OSPFv3 needs on it has to be in the list. The link goes
+/// up first: the kernel adds its link-local when it does.
 ///
 /// Deliberately does **not** attempt to write `net.ipv6.conf.router-lo.keep_addr_on_down` itself:
 /// an extension-service container may not write `/proc/sys` on a real node, as `ext-mesh` found
@@ -92,23 +84,11 @@ pub async fn force_reconfigure() -> Result<()> {
 /// `machine.sysctls: net.ipv6.conf.default.keep_addr_on_down: "1"` once in machine config, which
 /// the kernel copies into every interface's own devconf at creation time (including `router-lo`,
 /// created after that sysctl is applied) with no code needed here at all.
-pub async fn ensure_loopback(
-    rt: &RtClient,
-    loopback: Ipv4Addr,
-    ipv6_loopback: Ipv6Addr,
-) -> Result<()> {
+pub async fn ensure_loopback(rt: &RtClient, addresses: &[Prefix]) -> Result<()> {
     let (index, _created) = rt.ensure_link(ROUTER_LOOPBACK, "dummy").await?;
-    let link_local = sliplib_mesh::addressing::link_local_from_loopback(ipv6_loopback);
-    rt.ensure_addresses(
-        index,
-        &[
-            IpAddr::V4(loopback).into(),
-            IpAddr::V6(ipv6_loopback).into(),
-            Ipv6Net::new(link_local, 64)?.into(),
-        ],
-    )
-    .await?;
     rt.set_up(index).await?;
+    let addresses: Vec<IpNet> = addresses.iter().map(|prefix| prefix.0).collect();
+    rt.ensure_addresses(index, &addresses).await?;
     Ok(())
 }
 

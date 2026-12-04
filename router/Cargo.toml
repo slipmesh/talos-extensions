@@ -23,7 +23,6 @@ tokio = { workspace = true, features = ["rt-multi-thread", "macros", "signal", "
 tracing.workspace = true
 sliplib-config.workspace = true
 sliplib-fs.workspace = true
-sliplib-mesh.workspace = true
 sliplib-net.workspace = true
 sliplib-runtime.workspace = true
 
