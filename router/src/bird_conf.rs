@@ -295,7 +295,7 @@ mod tests {
     #[test]
     fn the_classes_and_vars_of_router_yaml_reach_the_template() {
         let text = "node:\n  loopback_addresses: [\"198.51.100.1/32\", \"3fff::1/128\"]\n\
-                    bgp_as: 64496\nospf: {hello_s: 10, dead_s: 40, cost: 10}\nbgp_peers: []\nospf_interfaces: []\ndirect_interfaces: []\nlearn: []\n\
+                    bgp_as: 64496\nrouter_loopback_addresses: [198.51.100.1/32]\nospf: {hello_s: 10, dead_s: 40, cost: 10}\nbgp_peers: []\nospf_interfaces: []\ndirect_interfaces: []\nlearn: []\n\
                     announce: []\nclasses: {egress: {protocol: 152, table: 152}}\n\
                     vars: {source: 203.0.113.0/26}\n";
         let cfg: RouterConfig = sliplib_yaml::from_str(text).unwrap();
@@ -314,6 +314,7 @@ mod tests {
 node:
   loopback_addresses: ["198.51.100.1/32", "3fff::1/128"]
 bgp_as: 64496
+router_loopback_addresses: [198.51.100.1/32]
 bgp_peers:
   - {name: node-b, address: "3fff::2"}
 bfd: {min_rx_ms: 300, min_tx_ms: 300, multiplier: 5}
@@ -360,7 +361,7 @@ learn: [203.0.113.128/26]
         let cfg: RouterConfig = sliplib_yaml::from_str(
             "node:\n  loopback_addresses: [\"198.51.100.1/32\", \"3fff::1/128\"]\n\
              bgp_as: 64496\nbgp_peers:\n  - {name: node-b, address: \"3fff::2\"}\n\
-             ospf: {hello_s: 10, dead_s: 40, cost: 10}\nospf_interfaces: []\ndirect_interfaces: []\nlearn: []\nannounce: []\n",
+             router_loopback_addresses: [198.51.100.1/32]\nospf: {hello_s: 10, dead_s: 40, cost: 10}\nospf_interfaces: []\ndirect_interfaces: []\nlearn: []\nannounce: []\n",
         )
         .unwrap();
         render_config(
