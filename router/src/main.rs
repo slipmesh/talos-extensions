@@ -135,11 +135,7 @@ const BIRD_HEALTH_ESCALATE_AFTER: u32 = 8;
 /// Runs forever as its own background task - see `bird::protocols_healthy`'s and
 /// `bird::force_reconfigure`'s doc comments for what this recovers from.
 async fn bird_health_watchdog(ospf_interfaces: Vec<config::InterfacePattern>) -> ! {
-    let exact_ifaces: Vec<String> = ospf_interfaces
-        .iter()
-        .filter_map(config::InterfacePattern::name)
-        .map(str::to_owned)
-        .collect();
+    let exact_ifaces = bird::exact_ospf_interfaces(&ospf_interfaces);
     let mut tick = tokio::time::interval(BIRD_HEALTH_CHECK_INTERVAL);
     let mut consecutive_unhealthy: u32 = 0;
     loop {

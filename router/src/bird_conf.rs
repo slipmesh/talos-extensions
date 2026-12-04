@@ -254,11 +254,9 @@ impl<'a> BirdConfigContext<'a> {
             ipv6_loopback: identity.ipv6_loopback,
             as_number,
             router_loopback_iface: ROUTER_LOOPBACK,
-            // The loopback has a clause of its own, which takes no neighbour and so no BFD session.
             ospf_interfaces: inputs
                 .ospf_interfaces
                 .iter()
-                .filter(|s| !s.is_router_loopback())
                 .map(|s| RenderedOspfIface {
                     pattern: render_iface_pattern(s),
                 })
@@ -548,8 +546,7 @@ learn: [203.0.113.128/26]
     /// unconditionally would put control traffic through every tunnel of every mesh.
     #[test]
     fn bfd_is_configured_and_requested_only_when_the_mesh_asks_for_it() {
-        // The loopback is in `ospf_interfaces` on every real node.
-        let ifaces = patterns(&["mesh-*", "router-lo"]);
+        let ifaces = patterns(&["mesh-*"]);
         let settings = sliplib_config::router::BfdSettings {
             min_rx_ms: 500,
             min_tx_ms: 300,

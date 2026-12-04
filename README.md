@@ -117,12 +117,8 @@ Of the two 3.1 switches, `random_trailers` has to be the same on both ends: an e
 what an end with it sends. `disable_cookies` is each end's own.
 
 Both are sent explicitly on every start, set or not: an omitted attribute leaves the
-kernel's current value alone. A module older than 3.1 rejects them - generic netlink validates against
-the family's own attribute maximum and fails the whole request rather than ignoring what it
-does not know - so a refused `SetDevice` is retried once without them, and the interface comes
-up without the two switches instead of not at all. Older than 3.0 the module takes none of this:
-the six values and the magic headers go out in the form of 3.0, so `mesh` needs AmneziaWG 3.0 or
-later, and 3.1 for the two switches.
+kernel's current value alone. A module older than 3.1 refuses them, and with them the whole
+`SetDevice`, so the interface stays unconfigured: `mesh` needs AmneziaWG 3.1 or later.
 
 ### Ownership: the `amneziawg` interfaces of the links' prefix
 
@@ -210,7 +206,7 @@ it:
 | `loopback`, `ipv6_loopback` | this node's loopbacks |
 | `as_number` | `bgp_as` |
 | `router_loopback_iface` | the dummy interface carrying the loopbacks, `router-lo` |
-| `ospf_interfaces` | `{pattern}` each: the entry as an `interface` clause takes it; `router-lo` left out |
+| `ospf_interfaces` | `{pattern}` each: the entry as an `interface` clause takes it |
 | `bgp_peers` | `{protocol_id, address}` each |
 | `direct_interfaces` | `{protocol_id, pattern}` each |
 | `announce` | `{net}` each |
