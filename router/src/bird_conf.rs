@@ -564,7 +564,7 @@ learn: [203.0.113.128/26]
         assert!(
             on.contains("interface \"mesh-*\" { type ptp; hello 10; dead 40; cost 10; bfd on; };")
         );
-        // BIRD takes the first clause an interface matches, so a second one would be dead text.
+        // The template's own router-lo clause: one, stub, and outside the BFD block.
         assert_eq!(on.matches("interface \"router-lo\" {").count(), 1, "{on}");
         assert!(on.contains("interface \"router-lo\" { stub yes; };"));
         let bfd_block = on.split("protocol bfd {").nth(1).unwrap();

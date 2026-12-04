@@ -49,7 +49,9 @@ async fn run(shutdown: Shutdown) -> Result<()> {
         () = shutdown.requested() => return bird_process::shut_down(bird_child).await,
     }
 
-    tokio::spawn(bird_health_watchdog(cfg.ospf_interfaces));
+    tokio::spawn(bird_health_watchdog(bird::exact_ospf_interfaces(
+        &cfg.ospf_interfaces,
+    )));
 
     // After the control socket exists, since that is what the exporter reads - and after bird,
     // whose exit stays the only fatal one here.
@@ -134,8 +136,7 @@ const BIRD_HEALTH_ESCALATE_AFTER: u32 = 8;
 
 /// Runs forever as its own background task - see `bird::protocols_healthy`'s and
 /// `bird::force_reconfigure`'s doc comments for what this recovers from.
-async fn bird_health_watchdog(ospf_interfaces: Vec<config::InterfacePattern>) -> ! {
-    let exact_ifaces = bird::exact_ospf_interfaces(&ospf_interfaces);
+async fn bird_health_watchdog(exact_ifaces: Vec<String>) -> ! {
     let mut tick = tokio::time::interval(BIRD_HEALTH_CHECK_INTERVAL);
     let mut consecutive_unhealthy: u32 = 0;
     loop {
@@ -148,17 +149,18 @@ async fn bird_health_watchdog(ospf_interfaces: Vec<config::InterfacePattern>) ->
                 consecutive_unhealthy += 1;
                 if consecutive_unhealthy >= BIRD_HEALTH_ESCALATE_AFTER {
                     tracing::error!(
-                        ospf_interfaces = ?ospf_interfaces,
+                        interfaces = ?exact_ifaces,
                         consecutive_unhealthy,
-                        "BIRD still hasn't converged to the last-rendered OSPF interfaces/BGP \
-                         peers after repeated re-nudges - likely a permanent misconfiguration \
-                         (check ospf_interfaces/bgp_peers for a name that will never exist), not \
-                         a transient race"
+                        "BIRD still hasn't attached every listed OSPF interface or opened every BGP \
+                         socket after repeated re-nudges - likely a permanent misconfiguration, not \
+                         a transient race: check that each listed interface exists (router-lo is \
+                         this daemon's own) and that each BGP session's local address is assigned"
                     );
                 } else {
                     tracing::warn!(
-                        ospf_interfaces = ?ospf_interfaces,
-                        "BIRD hasn't converged to the last-rendered OSPF interfaces/BGP peers, re-nudging"
+                        interfaces = ?exact_ifaces,
+                        "BIRD hasn't attached every listed OSPF interface or opened every BGP \
+                         socket yet, re-nudging"
                     );
                 }
                 if let Err(e) = bird::force_reconfigure().await {
