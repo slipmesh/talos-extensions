@@ -5,6 +5,12 @@ All notable changes to this project will be documented in this file.
 This project adheres to [Keep a Changelog](https://keepachangelog.com/en/1.0.0/)
 and follows [Semantic Versioning](https://semver.org/).
 
+## [1.14.5+sm.5] - 2026-12-07
+
+### Build system 🛠️
+
+- Update rust crate serde_json to 1.0.157 (release-1.14) (#217)
+
 ## [1.14.5+sm.4] - 2026-12-03
 
 ### Build system 🛠️
