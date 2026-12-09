@@ -5,6 +5,16 @@ All notable changes to this project will be documented in this file.
 This project adheres to [Keep a Changelog](https://keepachangelog.com/en/1.0.0/)
 and follows [Semantic Versioning](https://semver.org/).
 
+## [1.15.0-beta.0+sm.14] - 2026-12-09
+
+### Added ✨
+
+- Masquerade unique local IPv6 and 100.64.0.0/10 out of an uplink (#223)
+
+### Build system 🛠️
+
+- Update sliplib to v0.36.1 (main) (#221)
+
 ## [1.15.0-beta.0+sm.13] - 2026-12-07
 
 ### Build system 🛠️
