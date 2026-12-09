@@ -91,10 +91,15 @@ mod tests {
     set uplinks {{
         type ifname{elements}
     }}
-    set nat_private {{
+    set nat_private4 {{
         type ipv4_addr
         flags interval
-        elements = {{ 10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16 }}
+        elements = {{ 10.0.0.0/8, 100.64.0.0/10, 172.16.0.0/12, 192.168.0.0/16 }}
+    }}
+    set nat_private6 {{
+        type ipv6_addr
+        flags interval
+        elements = {{ fc00::/7 }}
     }}
     chain forward {{
         type filter hook forward priority filter; policy accept;
@@ -106,7 +111,8 @@ mod tests {
 
     const POSTROUTING: &str = "    chain postrouting {
         type nat hook postrouting priority srcnat; policy accept;
-        oifname @uplinks ip saddr @nat_private counter masquerade
+        oifname @uplinks ip saddr @nat_private4 counter masquerade
+        oifname @uplinks ip6 saddr @nat_private6 counter masquerade
     }
 ";
 
@@ -127,10 +133,15 @@ mod tests {
         type ifname
         elements = { \"eth0\" }
     }
-    set nat_private {
+    set nat_private4 {
         type ipv4_addr
         flags interval
-        elements = { 10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16 }
+        elements = { 10.0.0.0/8, 100.64.0.0/10, 172.16.0.0/12, 192.168.0.0/16 }
+    }
+    set nat_private6 {
+        type ipv6_addr
+        flags interval
+        elements = { fc00::/7 }
     }
     chain forward {
         type filter hook forward priority filter; policy accept;
@@ -138,7 +149,8 @@ mod tests {
     }
     chain postrouting {
         type nat hook postrouting priority srcnat; policy accept;
-        oifname @uplinks ip saddr @nat_private counter masquerade
+        oifname @uplinks ip saddr @nat_private4 counter masquerade
+        oifname @uplinks ip6 saddr @nat_private6 counter masquerade
     }
 }
 "

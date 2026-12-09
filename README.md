@@ -301,9 +301,10 @@ whatever the template says. [`firewall/templates/firewall.conf.j2`](firewall/tem
 is the reference one. It reads `uplink`, `classes` and `vars`, and declares one table,
 `inet slipmesh`, whose set `uplinks` holds the interfaces of both uplinks, each once, and nothing
 while there is none. The rules on an uplink match that set, so with none they match nothing.
-Private IPv4 sources are masqueraded out of an uplink, and the MSS clamp is on every forwarded
-connection. A firewall template declares no table named `talos`, in any family: Talos owns that
-name and deletes every chain of such a table that is not its own.
+IPv4 sources in RFC 1918 and `100.64.0.0/10` and IPv6 sources in `fc00::/7` are masqueraded out of
+an uplink, and the MSS clamp is on every forwarded connection. A firewall template declares no
+table named `talos`, in any family: Talos owns that name and deletes every chain of such a table
+that is not its own.
 
 `vars.internal_ports` lists the ports that serve only the cluster and the mesh, which the reference
 ruleset rejects on the uplinks, TCP with a reset:
