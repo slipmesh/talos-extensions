@@ -48,7 +48,7 @@ qrcode = "0.14.1"
 # `server` feature over crates that are already built and already audited here. One route, no TLS,
 # no routing - but request-line parsing, malformed input and half-close are not worth re-deriving.
 hyper = { version = "1.12.0", features = ["server", "http1"] }
-hyper-util = { version = "0.1.21", features = ["tokio"] }
+hyper-util = { version = "0.1.22", features = ["tokio"] }
 http-body-util = "0.1.5"
 # Hyper's own body type; already in the lock graph via the same reqwest dependency.
 bytes = "1.12.2"
