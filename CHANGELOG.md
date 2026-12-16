@@ -5,6 +5,20 @@ All notable changes to this project will be documented in this file.
 This project adheres to [Keep a Changelog](https://keepachangelog.com/en/1.0.0/)
 and follows [Semantic Versioning](https://semver.org/).
 
+## [1.15.0-rc.0+sm.1] - 2026-12-16
+
+### Breaking changes 💥
+
+- Reflect iBGP routes to a node's clients (#229)
+
+### Build system 🛠️
+
+- Update non-major (main) (#228)
+
+### CI/CD ⚙️
+
+- Update dtolnay/rust-toolchain digest to e3de266 (main) (#225)
+
 ## [1.15.0-beta.0+sm.14] - 2026-12-09
 
 ### Added ✨
