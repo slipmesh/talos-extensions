@@ -179,7 +179,8 @@ still running 8 s later is killed, ahead of Talos's own SIGKILL at 10 s.
 - `node.loopback_addresses` - this node's own IPv4+IPv6 loopback identity;
 - `router_loopback_addresses` - every address of `router-lo`, the dummy interface `router` creates,
   applied as written; any other address there is removed;
-- `bgp_peers` - every other mesh node's name + IPv6 loopback;
+- `bgp_peers` - the name + IPv6 loopback of every node it holds an iBGP session with, and whether
+  that peer is its route reflector client (`rr_client`);
 - `ospf` - `hello_s`, `dead_s` and `cost` of the mesh interfaces;
 - `ospf_interfaces` - interface names, or a prefix and `*` like `"mesh-*"` - fed straight into
   BIRD's own `interface` clause;
@@ -207,7 +208,7 @@ it:
 | `as_number` | `bgp_as` |
 | `router_loopback_iface` | the dummy interface carrying the loopbacks, `router-lo` |
 | `ospf_interfaces` | `{pattern}` each: the entry as an `interface` clause takes it |
-| `bgp_peers` | `{protocol_id, address}` each |
+| `bgp_peers` | `{protocol_id, address, rr_client}` each |
 | `direct_interfaces` | `{protocol_id, pattern}` each |
 | `announce` | `{net}` each |
 | `learn` | the `learn` CIDRs, each with BIRD's `+` |
@@ -229,6 +230,11 @@ OSPFv3 over the mesh links and iBGP over the loopbacks, and learns the routes of
 clients a node holds by the `protocol` of the `roadwarriors` route class (`krt_source`), whatever
 `learn` says; without that class, by none. iBGP carries IPv4 and IPv6; a peer that offers
 only IPv4 keeps its session.
+
+Who holds a session with whom is `routing.bgp.sessions` of `slipmesh.yaml`. A node reflects routes
+to the peers that are its clients. A node announces its own routes with its IPv6 loopback as their
+next hop, and a reflected route keeps the one it came with, so a packet does not detour through the
+reflector. A template that writes `next hop self` breaks that.
 
 Where the `egress` route class has a `table`, the reference template exports the egress routes of
 an exit node to iBGP with the large community `(<as_number>, <table>, 0)`. A node puts the iBGP
@@ -508,9 +514,10 @@ current reference, and fails for none of them.
 
 ```sh
 cargo test
-# the tests that need a network namespace each; a user namespace cannot load `dummy`
+# the tests that need a network namespace each; a user namespace cannot load `dummy`, and
+# `router`'s run the `bird` that `BIRD` names, such as the one of a built router extension (below)
 sudo modprobe dummy
-cargo test --tests --config "target.'cfg(target_os = \"linux\")'.runner = 'unshare -r'" -- --ignored
+BIRD=$PWD/bird cargo test --tests --config "target.'cfg(target_os = \"linux\")'.runner = 'unshare -r'" -- --ignored
 cargo fmt --all -- --check
 cargo clippy --all-targets --all-features -- -D warnings
 # the build taloscfg uses: features unify across the workspace, so only these packages alone show it
@@ -535,7 +542,8 @@ ip -d link show type amneziawg
 
 `router` also needs `router.conf.j2` (start from `router/templates/router.conf.j2`) and a `bird`
 in its working directory, such as the static one copied out of a built router extension:
-`docker create` the image, then `docker cp <id>:/usr/local/lib/containers/router/bird .`.
+`docker create ghcr.io/slipmesh/router:<tag> /unused`, then
+`docker cp <id>:/rootfs/usr/local/lib/containers/router/bird .`.
 
 ### Releasing
 
