@@ -67,11 +67,11 @@ pub struct RenderInputs<'a> {
     /// OSPFv3 runs over the mesh links plus the loopback stub, and never re-exports
     /// kernel or BGP routes back into the IGP (`export none`).
     pub ospf_interfaces: &'a [InterfacePattern],
-    /// iBGP full mesh over the loopbacks (`multihop` + RFC 8950). It carries this node's own
-    /// IPv4 loopback (`source = RTS_DEVICE`), its ANNOUNCE statics (`RTS_STATIC`), any
-    /// kernel route inside a `learn` range (`RTS_INHERIT`) and the egress routes it exits itself,
-    /// for both families - but never OSPF-learned routes, which would put the two protocols in a
-    /// preference fight over the same prefix.
+    /// iBGP over the loopbacks (`multihop` + RFC 8950), reflected to the peers that are this
+    /// node's clients. It carries this node's own IPv4 loopback (`source = RTS_DEVICE`), its
+    /// ANNOUNCE statics (`RTS_STATIC`), any kernel route inside a `learn` range (`RTS_INHERIT`)
+    /// and the egress routes it exits itself, for both families - but never OSPF-learned routes,
+    /// which would put the two protocols in a preference fight over the same prefix.
     ///
     /// BGP is the only possible carrier for the IPv4 loopbacks: OSPFv3 is IPv6-only by design.
     /// The IPv4 kernel protocol's export filter therefore sets `krt_prefsrc` to this node's own
@@ -187,6 +187,7 @@ pub fn render_config(template: &Template, cfg: &RouterConfig, values: &Values) -
 struct RenderedBgpPeer {
     protocol_id: String,
     address: Ipv6Addr,
+    rr_client: bool,
 }
 
 #[derive(Serialize)]
@@ -233,6 +234,7 @@ impl<'a> BirdConfigContext<'a> {
             .map(|p| RenderedBgpPeer {
                 protocol_id: sanitize_protocol_id(&p.name),
                 address: p.address,
+                rr_client: p.rr_client,
             })
             .collect();
         let learn_patterns: Vec<String> = inputs
@@ -310,7 +312,7 @@ node:
 bgp_as: 64496
 router_loopback_addresses: [198.51.100.1/32]
 bgp_peers:
-  - {name: node-b, address: "3fff::2"}
+  - {name: node-b, address: "3fff::2", rr_client: false}
 bfd: {min_rx_ms: 300, min_tx_ms: 300, multiplier: 5}
 ospf: {hello_s: 7, dead_s: 28, cost: 30}
 ospf_interfaces: [mesh-*]
@@ -354,7 +356,7 @@ learn: [203.0.113.128/26]
     fn reference_with(values: &str) -> String {
         let cfg: RouterConfig = sliplib_yaml::from_str(
             "node:\n  loopback_addresses: [\"198.51.100.1/32\", \"3fff::1/128\"]\n\
-             bgp_as: 64496\nbgp_peers:\n  - {name: node-b, address: \"3fff::2\"}\n\
+             bgp_as: 64496\nbgp_peers:\n  - {name: node-b, address: \"3fff::2\", rr_client: false}\n\
              router_loopback_addresses: [198.51.100.1/32]\nospf: {hello_s: 10, dead_s: 40, cost: 10}\nospf_interfaces: []\ndirect_interfaces: []\nlearn: []\nannounce: []\n",
         )
         .unwrap();
@@ -399,9 +401,10 @@ learn: [203.0.113.128/26]
         "accept;\n            }\n            if source = RTS_STATIC then accept;\n            \
          if source = RTS_INHERIT then accept;",
         "    ipv6 {\n        import all;\n        export filter {\n            \
+         if source = RTS_BGP then accept;\n            bgp_next_hop = 3fff::1;\n            \
          if proto = \"kernel_egress6\" then {\n                \
          bgp_large_community.add((64496, 152, 0));\n                accept;\n            }\n            \
-         reject;\n        };\n        next hop self;\n    };\n",
+         reject;\n        };\n    };\n",
     ];
 
     #[test]
@@ -447,11 +450,28 @@ learn: [203.0.113.128/26]
         let out = reference_with("{}");
         assert!(
             out.contains(
-                "        next hop self;\n    };\n    ipv6 {\n        import all;\n        \
-                 export none;\n        next hop self;\n    };\n}"
+                "    ipv6 {\n        import all;\n        export filter {\n            \
+                 if source = RTS_BGP then accept;\n            reject;\n        };\n    };\n}"
             ),
             "{out}"
         );
+    }
+
+    #[test]
+    fn only_a_peer_that_is_this_nodes_client_is_reflected_to() {
+        let peers = [("east", true), ("west", false)].map(|(name, rr_client)| BgpPeerEntry {
+            name: name.to_owned(),
+            address: "3fff::2".parse().unwrap(),
+            rr_client,
+        });
+        let conf = render(identity(), 64496, &inputs(&[], &peers, &[], &[])).unwrap();
+        let protocol = |name: &str| {
+            let start = format!("protocol bgp ibgp6_{name} {{");
+            let block = conf.split(&start).nth(1).unwrap();
+            block.split("\n}").next().unwrap()
+        };
+        assert!(protocol("east").contains("\n    rr client;\n"), "{conf}");
+        assert!(!protocol("west").contains("rr client"), "{conf}");
     }
 
     /// `VARIABLES` is what a template is checked against, the context is what it gets - a field
@@ -626,6 +646,7 @@ learn: [203.0.113.128/26]
         let peers = vec![BgpPeerEntry {
             name: "peer1".to_string(),
             address: "3fff::2".parse().unwrap(),
+            rr_client: false,
         }];
         let conf = render(identity(), 64496, &inputs(&[], &peers, &[], &[])).unwrap();
         // A bare `learn` takes only routes other daemons installed - the roadwarriors' are exactly
@@ -644,6 +665,7 @@ learn: [203.0.113.128/26]
         let peers = vec![BgpPeerEntry {
             name: "peer1".to_string(),
             address: "3fff::2".parse().unwrap(),
+            rr_client: false,
         }];
         let learn = vec![Prefix4::try_from("203.0.113.128/26".to_owned()).unwrap()];
         let conf = render(identity(), 64496, &inputs(&[], &peers, &[], &learn)).unwrap();

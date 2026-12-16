@@ -6,7 +6,7 @@ authors.workspace = true
 license.workspace = true
 repository.workspace = true
 publish.workspace = true
-description = "Talos extension service: renders BIRD config (OSPFv3 over mesh links, full-mesh iBGP over loopbacks), supervising a bundled bird process"
+description = "Talos extension service: renders BIRD config (OSPFv3 over mesh links, iBGP over loopbacks), supervising a bundled bird process"
 
 [[bin]]
 name = "router"
@@ -26,6 +26,10 @@ sliplib-fs.workspace = true
 sliplib-net.workspace = true
 sliplib-runtime.workspace = true
 
+[[test]]
+name = "reflectors"
+required-features = ["runtime"]
+
 [features]
 default = ["runtime"]
 # The netlink-backed modules and the binary over them; `config` builds without any of it.
@@ -33,4 +37,7 @@ runtime = ["dep:nix", "sliplib-net/netlink"]
 
 [dev-dependencies]
 serde_json.workspace = true
+sliplib-mesh.workspace = true
+sliplib-net = { workspace = true, features = ["testing"] }
+sliplib-secrets.workspace = true
 sliplib-yaml.workspace = true

@@ -33,8 +33,16 @@ jobs:
 
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
 
+      # BIRD 3.4.0 as the fleet runs it: the router extension of the installer's v1.14.8+sm.1.
+      - name: bird
+        run: |
+          id=$(docker create ghcr.io/slipmesh/router@sha256:fc5eda55d09e97249db14af92e92c23364d6a9743b39bb30dd3c11b9831aea11 /unused)
+          docker cp "$id:/rootfs/usr/local/lib/containers/router/bird" "$RUNNER_TEMP/bird"
+
       - name: test
-        run: cargo test --locked --tests --config "target.'cfg(target_os = \"linux\")'.runner = 'sudo'" -- --ignored
+        env:
+          BIRD: ${{ runner.temp }}/bird
+        run: cargo test --locked --tests --config "target.'cfg(target_os = \"linux\")'.runner = 'sudo --preserve-env=BIRD'" -- --ignored
 
   release-commit:
     if: github.event_name == 'push'
