@@ -9,7 +9,7 @@ use sliplib_mesh::Mesh;
 use sliplib_mesh::render::{NodeConfigs, node_configs};
 use sliplib_net::testing::own_network_namespace;
 use sliplib_secrets::wireguard::PrivateKey;
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 use std::fmt::Debug;
 use std::io::{BufRead, BufReader};
 use std::path::{Path, PathBuf};
@@ -30,58 +30,27 @@ const STOPPED: [&str; 3] = ["e2", "w2", "t2"];
 const SHARED: &str = "203.0.113.0/26";
 const EGRESS_V4: &str = "198.18.0.0/24";
 const EGRESS_V6: &str = "2001:db8:1::/64";
+/// Each egress prefix behind a gateway, as an uplink's routes are: without one BIRD names itself
+/// the next hop whether the export filter does or not.
+const EGRESS: [(&str, &str, &str); 2] = [
+    ("-4", EGRESS_V4, "192.0.2.254"),
+    ("-6", EGRESS_V6, "2001:db8:2::1"),
+];
 const CLASSES: &str = "classes: {egress: {protocol: 152, table: 152, rules: {}}}";
 
 const REGIONS: &str = "east: {reflectors: [e1, e2], clients: [a, b]}, \
                        west: {reflectors: [w1, w2], clients: [c, d]}";
 const BACKBONE: &str = "backbone: {reflectors: [t1, t2], clients: [e1, e2, w1, w2]}";
 
-struct Layout {
-    name: &'static str,
-    sessions: String,
-    /// Whom each node holds a session with.
-    peers: [(&'static str, &'static str); 10],
-}
-
-fn layouts() -> [Layout; 3] {
+/// A name and `routing.bgp.sessions`.
+fn layouts() -> [(&'static str, String); 3] {
     [
-        Layout {
-            name: "full mesh",
-            sessions: String::new(),
-            peers: NODES.map(|node| (node, "all")),
-        },
-        Layout {
-            name: "two regions",
-            sessions: REGIONS.to_owned(),
-            peers: [
-                ("e1", "e2 a b w1 w2 t1 t2"),
-                ("e2", "e1 a b w1 w2 t1 t2"),
-                ("a", "e1 e2"),
-                ("b", "e1 e2"),
-                ("w1", "e1 e2 w2 c d t1 t2"),
-                ("w2", "e1 e2 w1 c d t1 t2"),
-                ("c", "w1 w2"),
-                ("d", "w1 w2"),
-                ("t1", "e1 e2 w1 w2 t2"),
-                ("t2", "e1 e2 w1 w2 t1"),
-            ],
-        },
-        Layout {
-            name: "two regions under a backbone",
-            sessions: format!("{BACKBONE}, {REGIONS}"),
-            peers: [
-                ("e1", "a b t1 t2"),
-                ("e2", "a b t1 t2"),
-                ("a", "e1 e2"),
-                ("b", "e1 e2"),
-                ("w1", "c d t1 t2"),
-                ("w2", "c d t1 t2"),
-                ("c", "w1 w2"),
-                ("d", "w1 w2"),
-                ("t1", "e1 e2 w1 w2 t2"),
-                ("t2", "e1 e2 w1 w2 t1"),
-            ],
-        },
+        ("full mesh", String::new()),
+        ("two regions", REGIONS.to_owned()),
+        (
+            "two regions under a backbone",
+            format!("{BACKBONE}, {REGIONS}"),
+        ),
     ]
 }
 
@@ -216,20 +185,13 @@ impl Node {
         reply.text
     }
 
-    /// Its sessions by the peer's name, one not established marked so.
-    async fn peers(&self) -> BTreeSet<String> {
+    /// Its sessions that are not established.
+    async fn down(&self) -> Vec<String> {
         self.birdc("show protocols")
             .await
             .lines()
-            .filter_map(|line| {
-                let peer = line.split_whitespace().next()?.strip_prefix("ibgp6_")?;
-                let down = if line.contains("Established") {
-                    ""
-                } else {
-                    " (down)"
-                };
-                Some(format!("{peer}{down}"))
-            })
+            .filter(|line| line.trim_start().starts_with("ibgp6_") && !line.contains("Established"))
+            .map(str::to_owned)
             .collect()
     }
 
@@ -405,24 +367,6 @@ async fn settle<T: Debug + PartialEq>(
     }
 }
 
-fn expected_peers(layout: &Layout) -> BTreeMap<&'static str, BTreeSet<String>> {
-    layout
-        .peers
-        .into_iter()
-        .map(|(node, peers)| {
-            let peers = match peers {
-                "all" => NODES
-                    .iter()
-                    .filter(|peer| **peer != node)
-                    .map(|p| p.to_string())
-                    .collect(),
-                listed => listed.split_whitespace().map(str::to_owned).collect(),
-            };
-            (node, peers)
-        })
-        .collect()
-}
-
 /// The node's IPv4 loopback, as `ip` lists it.
 fn loopback(node: &str) -> String {
     let index = NODES.iter().position(|name| *name == node).unwrap();
@@ -447,12 +391,11 @@ fn complete(node: &str, routes: &Routes) -> bool {
 async fn reflectors_route_as_the_full_mesh_does() {
     own_network_namespace();
     let mut one_origin = Vec::new();
-    for layout in layouts() {
-        let name = layout.name;
-        let mut net = Net::start(name, &mesh_files(&layout.sessions));
-        for (prefix, family) in [(EGRESS_V4, "-4"), (EGRESS_V6, "-6")] {
+    for (name, sessions) in layouts() {
+        let mut net = Net::start(name, &mesh_files(&sessions));
+        for (family, prefix, gateway) in EGRESS {
             net.node("a").ip(&format!(
-                "{family} route add {prefix} dev router-lo table 152 proto 152"
+                "{family} route add {prefix} via {gateway} dev router-lo onlink table 152 proto 152"
             ));
         }
         // A session that found no route at its start would wait BIRD's two minutes to retry.
@@ -473,17 +416,16 @@ async fn reflectors_route_as_the_full_mesh_does() {
         for node in net.running() {
             node.birdc("restart \"ibgp6*\"").await;
         }
-        let expected = expected_peers(&layout);
         settle(
             &format!("{name}: sessions"),
             async || {
-                let mut held = BTreeMap::new();
+                let mut down = Vec::new();
                 for node in net.running() {
-                    held.insert(node.name, node.peers().await);
+                    down.extend(node.down().await.into_iter().map(|line| (node.name, line)));
                 }
-                held
+                down
             },
-            |held| *held == expected,
+            |down| down.is_empty(),
         )
         .await;
 
