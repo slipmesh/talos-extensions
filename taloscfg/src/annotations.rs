@@ -6,8 +6,11 @@
 //! value no longer given is taken off the Node.
 
 use crate::talos::table_name;
-use sliplib_config::annotations::{INTERFACE_PREFIX_MESH, MESH_MTU, route_proto_id, route_table};
-use sliplib_config::v2::{ClassName, Map, network::Class};
+use sliplib_config::annotations::{
+    INTERFACE_PREFIX_MESH, MESH_MTU, UPLINK_MARK, route_proto_id, route_table,
+};
+use sliplib_config::v2::network::{Class, uplink_mark};
+use sliplib_config::v2::{ClassName, Map};
 use sliplib_yaml::Mapping;
 use std::borrow::Borrow;
 
@@ -43,9 +46,13 @@ pub fn for_node(values: &Values) -> Mapping {
         MESH_MTU.to_owned(),
         values.mesh_mtu.map(|mtu| mtu.to_string()),
     );
+    let uplink = (
+        UPLINK_MARK.to_owned(),
+        uplink_mark(values.classes).map(|mark| mark.to_string()),
+    );
     std::iter::once(prefix)
         .chain(classes)
-        .chain(std::iter::once(mtu))
+        .chain([mtu, uplink])
         .filter_map(|(key, value)| Some((key.into(), value?.into())))
         .collect()
 }
@@ -59,6 +66,32 @@ mod tests {
             .iter()
             .map(|(key, value)| (key.as_str().unwrap(), value.as_str().unwrap()))
             .collect()
+    }
+
+    fn uplink_mark_of(classes: &str) -> Option<String> {
+        let classes = sliplib_yaml::from_str(classes).unwrap();
+        let published = for_node(&Values {
+            interface_prefix: "mesh-",
+            classes: &classes,
+            mesh_mtu: None,
+        });
+        published
+            .get("slipmesh.net/uplink_mark")
+            .map(|mark| mark.as_str().unwrap().to_owned())
+    }
+
+    #[test]
+    fn the_uplink_mark_is_published_in_decimal_and_left_out_without_a_mark() {
+        let rule = |mark: &str| {
+            format!(
+                "{{egress: {{protocol: 152, rules: {{uplink-replies: {{priority: 1000{mark}}}}}}}}}"
+            )
+        };
+        assert_eq!(
+            uplink_mark_of(&rule(", mark: \"0x100000/0x100000\"")).as_deref(),
+            Some("1048576")
+        );
+        assert_eq!(uplink_mark_of(&rule("")), None);
     }
 
     #[test]

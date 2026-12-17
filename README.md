@@ -28,7 +28,10 @@ no API client, no CRDs, no cluster membership required.
 
 Every interface is the same shape: a name, addresses, a private key, and a list of peers. A peer
 with no `allowed_ips` gets the full-tunnel default (`0.0.0.0/0` + `::/0`) as its AllowedIPs: what
-goes into a link is decided by routing, not by the tunnel. `mesh` installs no routes.
+goes into a link is decided by routing, not by the tunnel. `mesh` installs no routes. An interface
+with a `fwmark` puts it on its own outer packets, which is how the routing rule of the mark keeps
+them out of the `egress` table; without one, `mesh` sends none, and the mark the interface has
+stays.
 
 ### Config
 
@@ -453,6 +456,7 @@ specification lists:
 | `routing.classes.<name>.protocol` | `slipmesh.net/route_proto_id.<name>` | one for each route class |
 | `routing.classes.<name>.table` | `slipmesh.net/route_table.<name>` | one for each route class; `main` without a `table` |
 | the mesh MTU | `slipmesh.net/mesh_mtu` | see [Mesh MTU](#mesh-mtu); none without links |
+| `routing.classes.egress.rules.uplink-replies.mark` | `slipmesh.net/uplink_mark` | the mark's value in decimal, without the mask; none without the class, the rule or its mark |
 
 Talos keeps the annotations it sets in step with the config: a changed value is rewritten on the
 Node, and one no longer given is taken off it. A `patch` document may set annotations of its own,
