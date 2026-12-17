@@ -273,6 +273,7 @@ mod tests {
             private_key: PRIVATE_KEY.into(),
             obfuscation: Obfuscation::default(),
             mtu: None,
+            fwmark: None,
             peers,
         }
     }

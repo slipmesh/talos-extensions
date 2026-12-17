@@ -453,6 +453,7 @@ specification lists:
 | `routing.classes.<name>.protocol` | `slipmesh.net/route_proto_id.<name>` | one for each route class |
 | `routing.classes.<name>.table` | `slipmesh.net/route_table.<name>` | one for each route class; `main` without a `table` |
 | the mesh MTU | `slipmesh.net/mesh_mtu` | see [Mesh MTU](#mesh-mtu); none without links |
+| `routing.classes.egress.rules.uplink-replies.mark` | `slipmesh.net/uplink_mark` | the mark's value in decimal, without the mask; none without the class, the rule or its mark |
 
 Talos keeps the annotations it sets in step with the config: a changed value is rewritten on the
 Node, and one no longer given is taken off it. A `patch` document may set annotations of its own,
