@@ -28,7 +28,10 @@ no API client, no CRDs, no cluster membership required.
 
 Every interface is the same shape: a name, addresses, a private key, and a list of peers. A peer
 with no `allowed_ips` gets the full-tunnel default (`0.0.0.0/0` + `::/0`) as its AllowedIPs: what
-goes into a link is decided by routing, not by the tunnel. `mesh` installs no routes.
+goes into a link is decided by routing, not by the tunnel. `mesh` installs no routes. An interface
+with a `fwmark` puts it on its own outer packets, which is how the routing rule of the mark keeps
+them out of the `egress` table; without one, `mesh` sends none, and the mark the interface has
+stays.
 
 ### Config
 

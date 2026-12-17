@@ -9,7 +9,8 @@ use crate::talos::table_name;
 use sliplib_config::annotations::{
     INTERFACE_PREFIX_MESH, MESH_MTU, UPLINK_MARK, route_proto_id, route_table,
 };
-use sliplib_config::v2::{ClassName, Map, network::Class};
+use sliplib_config::v2::network::{Class, uplink_mark};
+use sliplib_config::v2::{ClassName, Map};
 use sliplib_yaml::Mapping;
 use std::borrow::Borrow;
 
@@ -24,12 +25,6 @@ pub struct Values<'a> {
     /// The one MTU of every mesh interface: the largest at which a full-size packet crosses every
     /// link's underlay unfragmented.
     pub mesh_mtu: Option<u32>,
-}
-
-/// The mark of the rule `uplink-replies` of the class `egress`, without its mask.
-fn uplink_mark(classes: &Map<ClassName, Class>) -> Option<u32> {
-    let rule = classes.get("egress")?.rules.get("uplink-replies")?;
-    Some(rule.mark?.value.get())
 }
 
 /// The annotations of a node with `values`, by name, in the order of `values`.
@@ -86,34 +81,17 @@ mod tests {
     }
 
     #[test]
-    fn the_uplink_mark_is_the_one_of_the_uplink_replies_rule_of_egress_in_decimal_without_its_mask()
-    {
+    fn the_uplink_mark_is_published_in_decimal_and_left_out_without_a_mark() {
         let rule = |mark: &str| {
             format!(
-                "{{egress: {{protocol: 152, rules: {{uplink-replies: {{priority: 1000, mark: \"{mark}\"}}}}}}}}"
+                "{{egress: {{protocol: 152, rules: {{uplink-replies: {{priority: 1000{mark}}}}}}}}}"
             )
         };
         assert_eq!(
-            uplink_mark_of(&rule("0x100000/0x100000")).as_deref(),
+            uplink_mark_of(&rule(", mark: \"0x100000/0x100000\"")).as_deref(),
             Some("1048576")
         );
-        assert_eq!(
-            uplink_mark_of(&rule("0x100000")).as_deref(),
-            Some("1048576")
-        );
-    }
-
-    #[test]
-    fn there_is_no_uplink_mark_without_the_class_the_rule_or_its_mark() {
-        for classes in [
-            "{}",
-            "{transit: {protocol: 153, rules: {uplink-replies: {priority: 1000, mark: \"0x100000\"}}}}",
-            "{egress: {protocol: 152}}",
-            "{egress: {protocol: 152, rules: {other: {priority: 1000, mark: \"0x100000\"}}}}",
-            "{egress: {protocol: 152, rules: {uplink-replies: {priority: 1000}}}}",
-        ] {
-            assert_eq!(uplink_mark_of(classes), None, "{classes}");
-        }
+        assert_eq!(uplink_mark_of(&rule("")), None);
     }
 
     #[test]
