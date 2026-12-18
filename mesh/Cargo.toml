@@ -19,6 +19,6 @@ prometheus-client.workspace = true
 sliplib-awg.workspace = true
 sliplib-config.workspace = true
 sliplib-net = { workspace = true, features = ["netlink"] }
-tokio = { workspace = true, features = ["io-util", "macros", "net", "rt-multi-thread", "signal", "sync", "time"] }
+tokio = { workspace = true, features = ["io-util", "macros", "net", "rt-multi-thread", "signal", "time"] }
 tracing.workspace = true
 sliplib-runtime = { workspace = true, features = ["metrics"] }

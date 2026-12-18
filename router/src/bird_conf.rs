@@ -101,7 +101,8 @@ struct BirdConfigContext<'a> {
     /// Also the `krt_prefsrc` of every IPv4 route BIRD installs: a mesh link has no IPv4 address,
     /// so without it a reply leaves with a source the peer drops as a bogon.
     loopback: Ipv4Addr,
-    /// The source of the iBGP sessions, which carry the IPv4 loopbacks: OSPFv3 is IPv6-only.
+    /// The source of the iBGP sessions, which carry the IPv4 loopbacks: OSPFv3 is IPv6-only. They
+    /// never carry a route learned from OSPF, or the two would compete by preference over one prefix.
     ipv6_loopback: Ipv6Addr,
     as_number: u32,
     router_loopback_iface: &'static str,
@@ -109,7 +110,8 @@ struct BirdConfigContext<'a> {
     bgp_peers: Vec<RenderedBgpPeer>,
     /// Installed locally as well as exported. A process on the host network that connects to a
     /// ClusterIP picks its source address before kube-proxy rewrites the destination, so without a
-    /// local route to the service subnet it leaves with the node's public address.
+    /// local route to the service subnet it leaves with the node's public address. Safe only because
+    /// such a range is never a real destination on the Internet.
     announce: &'a [AnnounceEntry],
     /// Each with a trailing `+`: the network and everything more specific. A template that takes
     /// them says `learn all`: a bare `learn` passes over what the kernel itself derived from an
