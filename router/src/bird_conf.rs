@@ -5,22 +5,10 @@
 use anyhow::Result;
 use common::template::{Template, VALUES, Values, ValuesContext};
 use serde::Serialize;
-use sliplib_config::Prefix4;
 use sliplib_config::router::{
-    BgpPeerEntry, InterfacePattern, OspfSettings, ROUTER_LOOPBACK, RouterConfig,
+    AnnounceEntry, BfdSettings, InterfacePattern, OspfSettings, ROUTER_LOOPBACK, RouterConfig,
 };
 use std::net::{Ipv4Addr, Ipv6Addr};
-
-/// This node's own OSPF/BGP-standard IPv4 loopback plus its IPv6 loopback (the OSPFv3/RFC 8950
-/// underlay's session-source address) - grouped into one param rather than two loose ones purely
-/// to keep `render` under this workspace's `too-many-arguments-threshold`, not because
-/// the two are used together for any other reason. Both come straight from
-/// `config::NodeIdentity::loopback_addresses`.
-#[derive(Clone, Copy)]
-pub struct RouterIdentity {
-    pub loopback: Ipv4Addr,
-    pub ipv6_loopback: Ipv6Addr,
-}
 
 /// A BIRD protocol identifier (`ibgp6_<id>`) must be alphanumeric-plus-underscore and not start
 /// with a digit - `config::BgpPeerEntry::name` is a free-form config string, unlike the k8s
@@ -48,74 +36,9 @@ fn sanitize_protocol_id(raw: &str) -> String {
     out
 }
 
-/// A statically-declared range (`router.yaml`'s `announce`) to redistribute into the iBGP mesh,
-/// from one shared `ANNOUNCE` protocol.
-#[derive(Serialize, Clone, Debug, PartialEq)]
-pub struct AnnounceRoute {
-    pub net: String,
-}
-
 /// BIRD's `interface` clause takes a name or a glob quoted; the pattern holds no `"` to break out.
 fn render_iface_pattern(pattern: &InterfacePattern) -> String {
     format!("\"{}\"", pattern.as_str())
-}
-
-/// The desired-state inputs that vary independently of `identity`/`as_number` - one struct
-/// rather than five loose slice params, to stay under the workspace's `too-many-arguments`
-/// clippy threshold.
-pub struct RenderInputs<'a> {
-    /// OSPFv3 runs over the mesh links plus the loopback stub, and never re-exports
-    /// kernel or BGP routes back into the IGP (`export none`).
-    pub ospf_interfaces: &'a [InterfacePattern],
-    /// iBGP over the loopbacks (`multihop` + RFC 8950), reflected to the peers that are this
-    /// node's clients. It carries this node's own IPv4 loopback (`source = RTS_DEVICE`), its
-    /// ANNOUNCE statics (`RTS_STATIC`), any kernel route inside a `learn` range (`RTS_INHERIT`)
-    /// and the egress routes it exits itself, for both families - but never OSPF-learned routes,
-    /// which would put the two protocols in a preference fight over the same prefix.
-    ///
-    /// BGP is the only possible carrier for the IPv4 loopbacks: OSPFv3 is IPv6-only by design.
-    /// The IPv4 kernel protocol's export filter therefore sets `krt_prefsrc` to this node's own
-    /// loopback on every exported route - mesh links carry no IPv4 address, so a BGP-learned
-    /// route's next-hop interface offers Linux no source address to pick, and without the hint a
-    /// reply leaves with whatever address route selection chose and is dropped by the peer as a
-    /// bogon.
-    pub bgp_peers: &'a [BgpPeerEntry],
-    /// Installed locally as well as exported. A local route matters here: with no encapsulation on
-    /// the mesh, a host-network process connecting to a ClusterIP picks its source address at
-    /// connect time, in a route lookup against the pre-DNAT destination - earlier than
-    /// kube-proxy's rewrite. Without a local route covering the service subnet that lookup falls
-    /// through to the default route and the connection leaves with the node's public address.
-    /// Installing it locally is safe precisely because the service subnet is never a real
-    /// Internet destination.
-    pub announce: &'a [AnnounceRoute],
-    /// IPv4 CIDR *ranges*. Each is rendered with a trailing `+`
-    /// (`net ~ [ 203.0.113.128/26+ ]`) - the network and everything more specific inside it, not
-    /// an exact-match list of individual `/32`s. The routes of the `roadwarriors` route class are
-    /// learned whatever this holds, by their protocol number rather than by range.
-    ///
-    /// Rendered as `learn all`, not a bare `learn`: a bare `learn` is `KRT_LEARN_ALIEN` and picks
-    /// up only routes installed by other daemons, while `learn all` is `KRT_LEARN_ALL` and also
-    /// takes `KRT_SRC_KERNEL` - what the kernel stamps on a connected route derived from an
-    /// interface address (`sysdep/unix/krt.h`'s `KRT_LEARN_*`, the `case KRT_SRC_KERNEL` guard in
-    /// `krt.c`, and `krt.Y`'s `kern_learn` grammar, in BIRD 3.4.0). A node's own podCIDR route
-    /// is exactly that under every CNI, so a bare `learn` silently learns nothing and the node
-    /// stops announcing its pods. `all` widens the *source* of learnable routes, not
-    /// the scope: the import filter still rejects everything outside these prefixes.
-    pub learn: &'a [Prefix4],
-    /// Extra interfaces (exact name or glob, as `ospf_interfaces`) to treat
-    /// as `protocol direct` sources, each exported over iBGP by the existing `RTS_DEVICE` clause
-    /// (the same one that already carries `router-lo`'s own loopback) - no separate wiring needed
-    /// per entry. Not specific to any one purpose: a pod-network bridge (`cni0`, written by a
-    /// separate component - see `slipmesh/cni-config`) is the motivating case, but this field
-    /// doesn't know or care what the interface is for.
-    pub direct_interfaces: &'a [InterfacePattern],
-    /// Requests BFD sessions on every OSPF link, with the intervals the mesh chose. A WireGuard
-    /// interface stays up whether or not packets still cross it, so without BFD a dead path is
-    /// only noticed when OSPF's dead timer expires; the cost is constant control traffic through
-    /// every tunnel, which is why this is a `mesh.yaml` switch rather than always on.
-    pub bfd: Option<&'a sliplib_config::router::BfdSettings>,
-    /// Hello, dead and cost of every mesh interface.
-    pub ospf: OspfSettings,
 }
 
 /// Where the template reaches the daemon - a `configFiles` entry of its `ExtensionServiceConfig`,
@@ -125,7 +48,7 @@ pub const TEMPLATE_PATH: &str = "/etc/talos-extensions/router.conf.j2";
 /// The template `taloscfg` writes into the patch of a node no `template` document reaches.
 pub const REFERENCE_TEMPLATE: &str = include_str!("../templates/router.conf.j2");
 
-/// Every variable `render` supplies - the fields of `BirdConfigContext`.
+/// Every variable `render_config` supplies - the fields of `BirdConfigContext`.
 pub const VARIABLES: [&str; 13] = [
     "loopback",
     "ipv6_loopback",
@@ -147,40 +70,9 @@ pub fn compile(source: impl Into<String>) -> Result<Template> {
     Template::new(source, &VARIABLES)
 }
 
-pub fn render(
-    template: &Template,
-    identity: RouterIdentity,
-    as_number: u32,
-    inputs: &RenderInputs,
-    values: &Values,
-) -> Result<String> {
-    template.render(BirdConfigContext::new(identity, as_number, inputs, values))
-}
-
 /// `cfg`, what `router.yaml` fixes for the life of the process.
 pub fn render_config(template: &Template, cfg: &RouterConfig, values: &Values) -> Result<String> {
-    let loopbacks = cfg.node.loopback_addresses;
-    let identity = RouterIdentity {
-        loopback: loopbacks.ipv4.0.addr(),
-        ipv6_loopback: loopbacks.ipv6.0.addr(),
-    };
-    let announce: Vec<AnnounceRoute> = cfg
-        .announce
-        .iter()
-        .map(|a| AnnounceRoute {
-            net: a.net.0.to_string(),
-        })
-        .collect();
-    let inputs = RenderInputs {
-        ospf_interfaces: &cfg.ospf_interfaces,
-        bgp_peers: &cfg.bgp_peers,
-        announce: &announce,
-        learn: &cfg.learn,
-        direct_interfaces: &cfg.direct_interfaces,
-        bfd: cfg.bfd.as_ref(),
-        ospf: cfg.ospf,
-    };
-    render(template, identity, cfg.bgp_as, &inputs, values)
+    template.render(BirdConfigContext::new(cfg, values))
 }
 
 #[derive(Serialize)]
@@ -206,69 +98,72 @@ struct RenderedOspfIface {
 /// template is formatting alone and has no string safety of its own to get wrong.
 #[derive(Serialize)]
 struct BirdConfigContext<'a> {
+    /// Also the `krt_prefsrc` of every IPv4 route BIRD installs: a mesh link has no IPv4 address,
+    /// so without it a reply leaves with a source the peer drops as a bogon.
     loopback: Ipv4Addr,
+    /// The source of the iBGP sessions, which carry the IPv4 loopbacks: OSPFv3 is IPv6-only.
     ipv6_loopback: Ipv6Addr,
     as_number: u32,
     router_loopback_iface: &'static str,
     ospf_interfaces: Vec<RenderedOspfIface>,
     bgp_peers: Vec<RenderedBgpPeer>,
-    announce: Vec<AnnounceRoute>,
+    /// Installed locally as well as exported. A process on the host network that connects to a
+    /// ClusterIP picks its source address before kube-proxy rewrites the destination, so without a
+    /// local route to the service subnet it leaves with the node's public address.
+    announce: &'a [AnnounceEntry],
+    /// Each with a trailing `+`: the network and everything more specific. A template that takes
+    /// them says `learn all`: a bare `learn` passes over what the kernel itself derived from an
+    /// interface address, and a node's own podCIDR route is that.
     learn: Vec<String>,
     direct_interfaces: Vec<RenderedDirectIface>,
-    bfd: Option<sliplib_config::router::BfdSettings>,
+    /// A WireGuard interface stays up whether or not packets cross it, so without BFD a dead path
+    /// shows only once OSPF's dead timer expires.
+    bfd: Option<&'a BfdSettings>,
     ospf: OspfSettings,
     #[serde(flatten)]
     values: ValuesContext<'a>,
 }
 
 impl<'a> BirdConfigContext<'a> {
-    fn new(
-        identity: RouterIdentity,
-        as_number: u32,
-        inputs: &RenderInputs,
-        values: &'a Values,
-    ) -> Self {
-        let rendered_peers: Vec<RenderedBgpPeer> = inputs
-            .bgp_peers
-            .iter()
-            .map(|p| RenderedBgpPeer {
-                protocol_id: sanitize_protocol_id(&p.name),
-                address: p.address,
-                rr_client: p.rr_client,
-            })
-            .collect();
-        let learn_patterns: Vec<String> = inputs
-            .learn
-            .iter()
-            .map(|cidr| format!("{}+", cidr.0))
-            .collect();
-        let direct_interfaces: Vec<RenderedDirectIface> = inputs
-            .direct_interfaces
-            .iter()
-            .map(|s| RenderedDirectIface {
-                protocol_id: sanitize_protocol_id(s.as_str()),
-                pattern: render_iface_pattern(s),
-            })
-            .collect();
-
+    fn new(cfg: &'a RouterConfig, values: &'a Values) -> Self {
+        let loopbacks = cfg.node.loopback_addresses;
         Self {
-            loopback: identity.loopback,
-            ipv6_loopback: identity.ipv6_loopback,
-            as_number,
+            loopback: loopbacks.ipv4.0.addr(),
+            ipv6_loopback: loopbacks.ipv6.0.addr(),
+            as_number: cfg.bgp_as,
             router_loopback_iface: ROUTER_LOOPBACK,
-            ospf_interfaces: inputs
+            ospf_interfaces: cfg
                 .ospf_interfaces
                 .iter()
                 .map(|s| RenderedOspfIface {
                     pattern: render_iface_pattern(s),
                 })
                 .collect(),
-            bgp_peers: rendered_peers,
-            announce: inputs.announce.to_vec(),
-            learn: learn_patterns,
-            bfd: inputs.bfd.cloned(),
-            ospf: inputs.ospf,
-            direct_interfaces,
+            bgp_peers: cfg
+                .bgp_peers
+                .iter()
+                .map(|p| RenderedBgpPeer {
+                    protocol_id: sanitize_protocol_id(&p.name),
+                    address: p.address,
+                    rr_client: p.rr_client,
+                })
+                .collect(),
+            announce: &cfg.announce,
+            learn: cfg
+                .learn
+                .iter()
+                .map(|cidr| format!("{}+", cidr.0))
+                .collect(),
+            direct_interfaces: cfg
+                .direct_interfaces
+                .iter()
+                .map(|s| RenderedDirectIface {
+                    protocol_id: sanitize_protocol_id(s.as_str()),
+                    pattern: render_iface_pattern(s),
+                })
+                .collect(),
+            bfd: cfg.bfd.as_ref(),
+            ospf: cfg.ospf,
             values: values.context(),
         }
     }
@@ -277,15 +172,46 @@ impl<'a> BirdConfigContext<'a> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use sliplib_config::Prefix4;
+    use sliplib_config::router::BgpPeerEntry;
 
-    fn render(identity: RouterIdentity, as_number: u32, inputs: &RenderInputs) -> Result<String> {
-        super::render(
-            &compile(REFERENCE_TEMPLATE)?,
-            identity,
-            as_number,
-            inputs,
+    /// No links, peers or ranges: each test adds what it is about.
+    fn config() -> RouterConfig {
+        sliplib_yaml::from_str(
+            "node:\n  loopback_addresses: [\"198.51.100.1/32\", \"3fff::1/128\"]\n\
+             bgp_as: 64496\nrouter_loopback_addresses: [198.51.100.1/32]\n\
+             ospf: {hello_s: 10, dead_s: 40, cost: 10}\nbgp_peers: []\nospf_interfaces: []\n\
+             direct_interfaces: []\nlearn: []\nannounce: []\n",
+        )
+        .unwrap()
+    }
+
+    fn peer(name: &str, rr_client: bool) -> BgpPeerEntry {
+        BgpPeerEntry {
+            name: name.to_owned(),
+            address: "3fff::2".parse().unwrap(),
+            rr_client,
+        }
+    }
+
+    fn patterns(list: &[&str]) -> Vec<InterfacePattern> {
+        list.iter()
+            .map(|p| InterfacePattern::try_from((*p).to_owned()).unwrap())
+            .collect()
+    }
+
+    fn prefix(text: &str) -> Prefix4 {
+        Prefix4::try_from(text.to_owned()).unwrap()
+    }
+
+    /// The reference render of `cfg`, without classes or vars.
+    fn reference(cfg: &RouterConfig) -> String {
+        render_config(
+            &compile(REFERENCE_TEMPLATE).unwrap(),
+            cfg,
             &Values::default(),
         )
+        .unwrap()
     }
 
     #[test]
@@ -324,12 +250,7 @@ learn: [203.0.113.128/26]
 "#,
         )
         .unwrap();
-        let out = render_config(
-            &compile(REFERENCE_TEMPLATE).unwrap(),
-            &cfg,
-            &Values::default(),
-        )
-        .unwrap();
+        let out = reference(&cfg);
         assert!(out.contains("router id 198.51.100.1;"));
         assert!(out.contains("local 3fff::1 as 64496;"));
         assert!(out.contains("protocol bgp ibgp6_node_b {"));
@@ -354,12 +275,10 @@ learn: [203.0.113.128/26]
 
     /// The reference render: one iBGP peer, `values`.
     fn reference_with(values: &str) -> String {
-        let cfg: RouterConfig = sliplib_yaml::from_str(
-            "node:\n  loopback_addresses: [\"198.51.100.1/32\", \"3fff::1/128\"]\n\
-             bgp_as: 64496\nbgp_peers:\n  - {name: node-b, address: \"3fff::2\", rr_client: false}\n\
-             router_loopback_addresses: [198.51.100.1/32]\nospf: {hello_s: 10, dead_s: 40, cost: 10}\nospf_interfaces: []\ndirect_interfaces: []\nlearn: []\nannounce: []\n",
-        )
-        .unwrap();
+        let cfg = RouterConfig {
+            bgp_peers: vec![peer("node-b", false)],
+            ..config()
+        };
         render_config(
             &compile(REFERENCE_TEMPLATE).unwrap(),
             &cfg,
@@ -459,12 +378,10 @@ learn: [203.0.113.128/26]
 
     #[test]
     fn only_a_peer_that_is_this_nodes_client_is_reflected_to() {
-        let peers = [("east", true), ("west", false)].map(|(name, rr_client)| BgpPeerEntry {
-            name: name.to_owned(),
-            address: "3fff::2".parse().unwrap(),
-            rr_client,
+        let conf = reference(&RouterConfig {
+            bgp_peers: vec![peer("east", true), peer("west", false)],
+            ..config()
         });
-        let conf = render(identity(), 64496, &inputs(&[], &peers, &[], &[])).unwrap();
         let protocol = |name: &str| {
             let start = format!("protocol bgp ibgp6_{name} {{");
             let block = conf.split(&start).nth(1).unwrap();
@@ -479,25 +396,9 @@ learn: [203.0.113.128/26]
     /// does not.
     #[test]
     fn variables_are_the_fields_of_the_context() {
-        let bfd = sliplib_config::router::BfdSettings {
-            min_rx_ms: 300,
-            min_tx_ms: 300,
-            multiplier: 5,
-        };
-        let mut inputs = RenderInputs {
-            ospf_interfaces: &[],
-            bgp_peers: &[],
-            announce: &[],
-            learn: &[],
-            direct_interfaces: &[],
-            bfd: None,
-            ospf: OSPF,
-        };
-        inputs.bfd = Some(&bfd);
+        let cfg = config();
         let values = Values::default();
-        let context =
-            serde_json::to_value(BirdConfigContext::new(identity(), 64496, &inputs, &values))
-                .unwrap();
+        let context = serde_json::to_value(BirdConfigContext::new(&cfg, &values)).unwrap();
         let mut fields: Vec<&str> = context
             .as_object()
             .unwrap()
@@ -510,54 +411,6 @@ learn: [203.0.113.128/26]
         assert_eq!(fields, variables);
     }
 
-    fn identity() -> RouterIdentity {
-        RouterIdentity {
-            loopback: "198.51.100.1".parse().unwrap(),
-            ipv6_loopback: "3fff::1".parse().unwrap(),
-        }
-    }
-
-    fn patterns(list: &[&str]) -> Vec<InterfacePattern> {
-        list.iter()
-            .map(|p| InterfacePattern::try_from((*p).to_owned()).unwrap())
-            .collect()
-    }
-
-    /// `RenderInputs` from positional slices, without BFD, so each test case only names the
-    /// slices it varies.
-    fn inputs<'a>(
-        ospf_interfaces: &'a [InterfacePattern],
-        bgp_peers: &'a [BgpPeerEntry],
-        announce: &'a [AnnounceRoute],
-        learn: &'a [Prefix4],
-    ) -> RenderInputs<'a> {
-        inputs_with_direct(ospf_interfaces, bgp_peers, announce, learn, &[])
-    }
-
-    fn inputs_with_direct<'a>(
-        ospf_interfaces: &'a [InterfacePattern],
-        bgp_peers: &'a [BgpPeerEntry],
-        announce: &'a [AnnounceRoute],
-        learn: &'a [Prefix4],
-        direct_interfaces: &'a [InterfacePattern],
-    ) -> RenderInputs<'a> {
-        RenderInputs {
-            ospf_interfaces,
-            bgp_peers,
-            announce,
-            learn,
-            direct_interfaces,
-            bfd: None,
-            ospf: OSPF,
-        }
-    }
-
-    const OSPF: OspfSettings = OspfSettings {
-        hello_s: 10,
-        dead_s: 40,
-        cost: 10,
-    };
-
     /// BFD is what makes a dead mesh link detectable in seconds rather than at OSPF's 40s dead
     /// timer: the tunnels are WireGuard, so the interface never goes down and there is no
     /// link-state event to react to - only a timer. Both halves are asserted together because
@@ -566,15 +419,19 @@ learn: [203.0.113.128/26]
     /// unconditionally would put control traffic through every tunnel of every mesh.
     #[test]
     fn bfd_is_configured_and_requested_only_when_the_mesh_asks_for_it() {
-        let ifaces = patterns(&["mesh-*"]);
-        let settings = sliplib_config::router::BfdSettings {
-            min_rx_ms: 500,
-            min_tx_ms: 300,
-            multiplier: 5,
+        let without = RouterConfig {
+            ospf_interfaces: patterns(&["mesh-*"]),
+            ..config()
         };
-        let mut with = inputs(&ifaces, &[], &[], &[]);
-        with.bfd = Some(&settings);
-        let on = render(identity(), 64496, &with).unwrap();
+        let off = reference(&without);
+        let on = reference(&RouterConfig {
+            bfd: Some(BfdSettings {
+                min_rx_ms: 500,
+                min_tx_ms: 300,
+                multiplier: 5,
+            }),
+            ..without
+        });
 
         assert!(on.contains("\nprotocol bfd {\n"), "{on}");
         // The chosen interval reaches the file, rather than a constant baked into the template.
@@ -598,16 +455,17 @@ learn: [203.0.113.128/26]
         assert!(bfd_block.contains("interface \"mesh-*\""));
         assert!(!bfd_block.contains("router-lo"));
 
-        let off = render(identity(), 64496, &inputs(&ifaces, &[], &[], &[])).unwrap();
         assert!(!off.contains("bfd"));
     }
 
     #[test]
     fn render_kernel_export_filter_installs_announce_locally() {
-        let announce = vec![AnnounceRoute {
-            net: "203.0.113.192/26".to_string(),
-        }];
-        let out = render(identity(), 64496, &inputs(&[], &[], &announce, &[])).unwrap();
+        let out = reference(&RouterConfig {
+            announce: vec![AnnounceEntry {
+                net: prefix("203.0.113.192/26"),
+            }],
+            ..config()
+        });
         let kernel_block = out
             .split("protocol kernel {")
             .nth(1)
@@ -629,13 +487,10 @@ learn: [203.0.113.128/26]
 
     #[test]
     fn render_direct_interfaces_get_distinct_sanitized_protocol_ids() {
-        let direct_interfaces = patterns(&["cni0", "my-bridge"]);
-        let out = render(
-            identity(),
-            64496,
-            &inputs_with_direct(&[], &[], &[], &[], &direct_interfaces),
-        )
-        .unwrap();
+        let out = reference(&RouterConfig {
+            direct_interfaces: patterns(&["cni0", "my-bridge"]),
+            ..config()
+        });
         assert!(out.contains("protocol direct direct_cni0 {"));
         assert!(out.contains("protocol direct direct_my_bridge {"));
         assert!(out.contains("interface \"my-bridge\";"));
@@ -643,12 +498,10 @@ learn: [203.0.113.128/26]
 
     #[test]
     fn empty_learn_still_learns_and_announces_the_routes_of_other_daemons() {
-        let peers = vec![BgpPeerEntry {
-            name: "peer1".to_string(),
-            address: "3fff::2".parse().unwrap(),
-            rr_client: false,
-        }];
-        let conf = render(identity(), 64496, &inputs(&[], &peers, &[], &[])).unwrap();
+        let conf = reference(&RouterConfig {
+            bgp_peers: vec![peer("peer1", false)],
+            ..config()
+        });
         // A bare `learn` takes only routes other daemons installed - the roadwarriors' are exactly
         // that.
         assert!(conf.contains("    learn;\n"), "{conf}");
@@ -662,14 +515,12 @@ learn: [203.0.113.128/26]
 
     #[test]
     fn nonempty_learn_scopes_kernel_import_with_plus_modifier_and_exports_rts_inherit() {
-        let peers = vec![BgpPeerEntry {
-            name: "peer1".to_string(),
-            address: "3fff::2".parse().unwrap(),
-            rr_client: false,
-        }];
-        let learn = vec![Prefix4::try_from("203.0.113.128/26".to_owned()).unwrap()];
-        let conf = render(identity(), 64496, &inputs(&[], &peers, &[], &learn)).unwrap();
-        // `all`, not a bare `learn` - see `RenderInputs`'s doc comment: without it BIRD skips
+        let conf = reference(&RouterConfig {
+            bgp_peers: vec![peer("peer1", false)],
+            learn: vec![prefix("203.0.113.128/26")],
+            ..config()
+        });
+        // `all`, not a bare `learn` - without it BIRD skips
         // KRT_SRC_KERNEL routes, which is the only kind a node's own podCIDR route ever is.
         assert!(conf.contains("    learn all;\n"));
         assert!(!conf.contains("    learn;\n"));

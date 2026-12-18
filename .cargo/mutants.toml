@@ -3,14 +3,14 @@ exclude_re = [
     "mesh/src/gc.rs:.*replace gc ",
     # Its own socket: the connect, a drop mid-scrape, the dump timeout.
     "metrics.rs:.*replace collect -> Dumps with Default::default\\(\\)",
-    # Its only effect is one log line at start.
-    "replace log_handshake_summary with \\(\\)",
     # Netlink only.
     "replace ensure_loopback ",
     # Wording of a refusal: what a visitor expects.
     "Visitor<.*>::expecting",
     # Only the fixed `/run/bird.ctl`.
-    "replace (force_reconfigure|protocols_healthy) ",
+    "replace (birdc|force_reconfigure|protocols_healthy) ",
+    # Needs a running BIRD, which only the ignored `reflectors` test has.
+    "router/src/birdc.rs:.* command(_inner)?\\b",
     # Spawns `nft monitor` and runs forever.
     "firewall/src/main.rs:.*replace watchdog ",
     # Runs `nft`, which needs the node's netlink.

@@ -76,7 +76,10 @@ async fn prepare() -> Result<(config::RouterConfig, Option<MetricsConfig>)> {
     let daemon = RouterDaemonConfig::read(Path::new(ROUTER_CONFIG_PATH))
         .context("failed to read the config file")?;
     daemon.validate().context("config validation failed")?;
-    let RouterDaemonConfig { mesh: cfg, metrics } = daemon;
+    let RouterDaemonConfig {
+        shared: cfg,
+        metrics,
+    } = daemon;
     let values = common::template::Values::read(Path::new(ROUTER_CONFIG_PATH))
         .context("failed to read the template values of the config file")?;
     // Read before anything on the node is touched: without a template there is no bird.conf to
