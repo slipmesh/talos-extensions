@@ -9,6 +9,7 @@ use sliplib_config::router::{
     AnnounceEntry, BfdSettings, InterfacePattern, OspfSettings, ROUTER_LOOPBACK, RouterConfig,
 };
 use std::net::{Ipv4Addr, Ipv6Addr};
+use std::num::NonZeroU32;
 
 /// A BIRD protocol identifier (`ibgp6_<id>`) must be alphanumeric-plus-underscore and not start
 /// with a digit - `config::BgpPeerEntry::name` is a free-form config string, unlike the k8s
@@ -104,7 +105,7 @@ struct BirdConfigContext<'a> {
     /// The source of the iBGP sessions, which carry the IPv4 loopbacks: OSPFv3 is IPv6-only. They
     /// never carry a route learned from OSPF, or the two would compete by preference over one prefix.
     ipv6_loopback: Ipv6Addr,
-    as_number: u32,
+    as_number: NonZeroU32,
     router_loopback_iface: &'static str,
     ospf_interfaces: Vec<RenderedOspfIface>,
     bgp_peers: Vec<RenderedBgpPeer>,
@@ -427,11 +428,9 @@ learn: [203.0.113.128/26]
         };
         let off = reference(&without);
         let on = reference(&RouterConfig {
-            bfd: Some(BfdSettings {
-                min_rx_ms: 500,
-                min_tx_ms: 300,
-                multiplier: 5,
-            }),
+            bfd: Some(
+                sliplib_yaml::from_str("{min_rx_ms: 500, min_tx_ms: 300, multiplier: 5}").unwrap(),
+            ),
             ..without
         });
 

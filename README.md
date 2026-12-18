@@ -112,9 +112,10 @@ six values need not be equal on the two ends, but an end that sends without hear
 new handshake after its own `keepalive_timeout` plus `rekey_timeout`, so a `keepalive_timeout` above
 that sum on the other end makes one-way traffic re-handshake. Zero or an unset one leaves a timing
 value to the module's own constants. All six are sent on every start, so a value taken out of
-the config is taken off the interface. A non-zero `content_padding_addition` replaces the padding of
-a data packet, `random_trailers`' included. `rekey_after_time` has to end below 180: the module stops
-using a key 180 seconds after its handshake. Keep it well below; the module's own value is 120.
+the config is taken off the interface, and so is a decoy, `i1`..`i5`. A non-zero
+`content_padding_addition` replaces the padding of a data packet, `random_trailers`' included.
+`rekey_after_time` has to end below 180: the module stops using a key 180 seconds after its
+handshake. Keep it well below; the module's own value is 120.
 
 Of the two 3.1 switches, `random_trailers` has to be the same on both ends: an end without it drops
 what an end with it sends. `disable_cookies` is each end's own.

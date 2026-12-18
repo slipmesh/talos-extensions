@@ -75,7 +75,6 @@ async fn run(shutdown: Shutdown) -> Result<()> {
 async fn prepare() -> Result<(config::RouterConfig, Option<MetricsConfig>)> {
     let daemon = RouterDaemonConfig::read(Path::new(ROUTER_CONFIG_PATH))
         .context("failed to read the config file")?;
-    daemon.validate().context("config validation failed")?;
     let RouterDaemonConfig {
         shared: cfg,
         metrics,

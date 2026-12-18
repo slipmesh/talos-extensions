@@ -14,7 +14,6 @@ minijinja.workspace = true
 serde.workspace = true
 sliplib-config.workspace = true
 sliplib-yaml.workspace = true
-thiserror.workspace = true
 tokio = { workspace = true, features = ["fs"] }
 
 [dev-dependencies]

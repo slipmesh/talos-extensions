@@ -36,7 +36,6 @@ async fn main() -> Result<()> {
 async fn run() -> Result<()> {
     let daemon = MeshDaemonConfig::read(Path::new(MESH_CONFIG_PATH))
         .context("failed to read the config file")?;
-    daemon.validate().context("config validation failed")?;
     let cfg = Arc::new(daemon.shared);
 
     tracing::info!(interfaces = cfg.interfaces.len(), "starting mesh");
