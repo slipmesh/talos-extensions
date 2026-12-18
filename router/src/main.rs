@@ -73,12 +73,11 @@ async fn run(shutdown: Shutdown) -> Result<()> {
 /// Everything before `bird` is spawned: config, template, `router-lo`, and the `bird.conf` it
 /// starts with. Nothing re-renders it: a config change restarts the whole container.
 async fn prepare() -> Result<(config::RouterConfig, Option<MetricsConfig>)> {
-    let daemon = RouterDaemonConfig::read(Path::new(ROUTER_CONFIG_PATH))
-        .context("failed to read the config file")?;
     let RouterDaemonConfig {
         shared: cfg,
         metrics,
-    } = daemon;
+    } = RouterDaemonConfig::read(Path::new(ROUTER_CONFIG_PATH))
+        .context("failed to read the config file")?;
     let values = common::template::Values::read(Path::new(ROUTER_CONFIG_PATH))
         .context("failed to read the template values of the config file")?;
     // Read before anything on the node is touched: without a template there is no bird.conf to

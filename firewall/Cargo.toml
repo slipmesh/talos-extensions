@@ -35,5 +35,5 @@ tokio = { workspace = true, features = ["test-util"] }
 
 [features]
 default = ["runtime"]
-# The netlink-backed modules and the binary over them; `config` builds without any of it.
+# The netlink-backed modules and the binary over them; `template` builds without any of it.
 runtime = ["dep:sliplib-net"]
