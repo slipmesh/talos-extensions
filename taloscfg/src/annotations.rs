@@ -9,31 +9,23 @@ use crate::talos::table_name;
 use sliplib_config::annotations::{
     INTERFACE_PREFIX_MESH, MESH_MTU, UPLINK_MARK, route_proto_id, route_table,
 };
-use sliplib_config::v2::network::{Class, uplink_mark};
-use sliplib_config::v2::{ClassName, Map};
+use sliplib_config::v2::network::uplink_mark;
+use sliplib_mesh::Mesh;
 use sliplib_yaml::Mapping;
 use std::borrow::Borrow;
 
 pub use sliplib_config::annotations::NAMESPACE;
 
-/// What a node publishes about the mesh.
-pub struct Values<'a> {
-    /// What the name of every interface of a link starts with.
-    pub interface_prefix: &'a str,
-    /// Each route class by its name, with its protocol number and table, in the order written.
-    pub classes: &'a Map<ClassName, Class>,
-    /// The one MTU of every mesh interface: the largest at which a full-size packet crosses every
-    /// link's underlay unfragmented.
-    pub mesh_mtu: Option<u32>,
-}
-
-/// The annotations of a node with `values`, by name, in the order of `values`.
-pub fn for_node(values: &Values) -> Mapping {
+/// The annotations of a node of `network`, by name: the prefix of every mesh interface's name, the
+/// protocol number and table of each route class in the order written, `mesh_mtu`, the one MTU of
+/// every mesh interface, and the uplink mark.
+pub fn for_node(network: &Mesh<'_>, mesh_mtu: Option<u32>) -> Mapping {
+    let classes = &network.network().routing.classes;
     let prefix = (
         INTERFACE_PREFIX_MESH.to_owned(),
-        Some(values.interface_prefix.to_owned()),
+        Some(network.interface_prefix().to_owned()),
     );
-    let classes = values.classes.iter().flat_map(|(name, class)| {
+    let by_class = classes.iter().flat_map(|(name, class)| {
         [
             (
                 route_proto_id(name.borrow()),
@@ -42,16 +34,13 @@ pub fn for_node(values: &Values) -> Mapping {
             (route_table(name.borrow()), Some(table_name(class.table))),
         ]
     });
-    let mtu = (
-        MESH_MTU.to_owned(),
-        values.mesh_mtu.map(|mtu| mtu.to_string()),
-    );
+    let mtu = (MESH_MTU.to_owned(), mesh_mtu.map(|mtu| mtu.to_string()));
     let uplink = (
         UPLINK_MARK.to_owned(),
-        uplink_mark(values.classes).map(|mark| mark.to_string()),
+        uplink_mark(classes).map(|mark| mark.to_string()),
     );
     std::iter::once(prefix)
-        .chain(classes)
+        .chain(by_class)
         .chain([mtu, uplink])
         .filter_map(|(key, value)| Some((key.into(), value?.into())))
         .collect()
@@ -60,74 +49,73 @@ pub fn for_node(values: &Values) -> Mapping {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use sliplib_config::v2::File;
+    use sliplib_yaml::Value;
 
-    fn names_and_values(annotations: &Mapping) -> Vec<(&str, &str)> {
-        annotations
+    /// What a node of a network without links publishes.
+    fn published(prefix: &str, classes: &str, mesh_mtu: Option<u32>) -> Vec<(String, String)> {
+        let files = File::parse(&format!(
+            "slipmesh: {{kind: network, version: 2, revision: 1}}\n\
+             addressing: {{loopback: {{ipv4: 198.51.100.0/25, ipv6: \"3fff::/64\"}}}}\n\
+             routing: {{bgp: {{as: 64496}}, classes: {classes}}}\n\
+             mesh: {{interface_prefix: {prefix}, links: {{}}}}\n\
+             nodes: {{a: {{platform: talos, node_id: 0.0.0.1, underlay: {{wan: {{}}}}}}}}\n"
+        ))
+        .unwrap();
+        for_node(&Mesh::of(&files).unwrap(), mesh_mtu)
             .iter()
-            .map(|(key, value)| (key.as_str().unwrap(), value.as_str().unwrap()))
+            .map(|(key, value)| {
+                let text = |value: &Value| value.as_str().unwrap().to_owned();
+                (text(key), text(value))
+            })
             .collect()
-    }
-
-    fn uplink_mark_of(classes: &str) -> Option<String> {
-        let classes = sliplib_yaml::from_str(classes).unwrap();
-        let published = for_node(&Values {
-            interface_prefix: "mesh-",
-            classes: &classes,
-            mesh_mtu: None,
-        });
-        published
-            .get("slipmesh.net/uplink_mark")
-            .map(|mark| mark.as_str().unwrap().to_owned())
     }
 
     #[test]
     fn the_uplink_mark_is_published_in_decimal_and_left_out_without_a_mark() {
-        let rule = |mark: &str| {
-            format!(
+        let uplink_mark = |mark: &str| {
+            let classes = format!(
                 "{{egress: {{protocol: 152, rules: {{uplink-replies: {{priority: 1000{mark}}}}}}}}}"
-            )
+            );
+            published("mesh-", &classes, None)
+                .into_iter()
+                .find(|(name, _)| name == "slipmesh.net/uplink_mark")
+                .map(|(_, mark)| mark)
         };
         assert_eq!(
-            uplink_mark_of(&rule(", mark: \"0x100000/0x100000\"")).as_deref(),
+            uplink_mark(", mark: \"0x100000/0x100000\"").as_deref(),
             Some("1048576")
         );
-        assert_eq!(uplink_mark_of(&rule("")), None);
+        assert_eq!(uplink_mark(""), None);
     }
 
     #[test]
     fn a_node_publishes_each_value_it_has_under_the_namespace_in_order() {
+        let owned = |expected: &[(&str, &str)]| -> Vec<(String, String)> {
+            expected
+                .iter()
+                .map(|&(name, value)| (name.to_owned(), value.to_owned()))
+                .collect()
+        };
         // Neither sorted by name nor by number: the order they are given in.
-        let classes = sliplib_yaml::from_str(
-            "{transit: {protocol: 153}, egress: {protocol: 152, table: 152}}",
-        )
-        .unwrap();
-        let none = Map::new();
-        for (values, published) in [
-            (
-                Values {
-                    interface_prefix: "wg-",
-                    classes: &classes,
-                    mesh_mtu: Some(1420),
-                },
-                vec![
-                    ("slipmesh.net/interface_prefix.mesh", "wg-"),
-                    ("slipmesh.net/route_proto_id.transit", "153"),
-                    ("slipmesh.net/route_table.transit", "main"),
-                    ("slipmesh.net/route_proto_id.egress", "152"),
-                    ("slipmesh.net/route_table.egress", "152"),
-                    ("slipmesh.net/mesh_mtu", "1420"),
-                ],
+        assert_eq!(
+            published(
+                "wg-",
+                "{transit: {protocol: 153}, egress: {protocol: 152, table: 152}}",
+                Some(1420)
             ),
-            (
-                Values {
-                    interface_prefix: "mesh-",
-                    classes: &none,
-                    mesh_mtu: None,
-                },
-                vec![("slipmesh.net/interface_prefix.mesh", "mesh-")],
-            ),
-        ] {
-            assert_eq!(names_and_values(&for_node(&values)), published);
-        }
+            owned(&[
+                ("slipmesh.net/interface_prefix.mesh", "wg-"),
+                ("slipmesh.net/route_proto_id.transit", "153"),
+                ("slipmesh.net/route_table.transit", "main"),
+                ("slipmesh.net/route_proto_id.egress", "152"),
+                ("slipmesh.net/route_table.egress", "152"),
+                ("slipmesh.net/mesh_mtu", "1420"),
+            ])
+        );
+        assert_eq!(
+            published("mesh-", "{}", None),
+            owned(&[("slipmesh.net/interface_prefix.mesh", "mesh-")])
+        );
     }
 }

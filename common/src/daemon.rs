@@ -81,7 +81,7 @@ struct OwnKeys {
 #[derive(Serialize, Debug, PartialEq)]
 pub struct DaemonConfig<Shared> {
     #[serde(flatten)]
-    pub mesh: Shared,
+    pub shared: Shared,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub metrics: Option<MetricsConfig>,
 }
@@ -93,13 +93,13 @@ impl<Shared: SharedConfig> DaemonConfig<Shared> {
     /// Read twice, the shared keys and the daemon's own, each from the text.
     pub fn read(path: &Path) -> anyhow::Result<Self> {
         Ok(Self {
-            mesh: sliplib_yaml::read::<Shared>(path)?,
+            shared: sliplib_yaml::read::<Shared>(path)?,
             metrics: sliplib_yaml::read::<OwnKeys>(path)?.metrics,
         })
     }
 
     pub fn validate(&self) -> anyhow::Result<()> {
-        self.mesh.validate()?;
+        self.shared.validate()?;
         Ok(self
             .metrics
             .as_ref()
@@ -146,7 +146,7 @@ mod tests {
     #[test]
     fn what_the_generator_writes_for_each_daemon_reads_back_the_same() {
         let mesh = MeshDaemonConfig {
-            mesh: sliplib_yaml::from_str(
+            shared: sliplib_yaml::from_str(
                 "interface_prefix: mesh-\ninterfaces:\n  - {name: mesh-a, listen_port: 51820, addresses: [\"fe80::1/64\"], \
                  private_key: \"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=\", obfuscation: {}, peers: []}\n",
             )
@@ -156,7 +156,7 @@ mod tests {
         let written = file(&sliplib_yaml::to_string(&mesh).unwrap());
         assert_eq!(MeshDaemonConfig::read(written.path()).unwrap(), mesh);
         let router = RouterDaemonConfig {
-            mesh: sliplib_yaml::from_str(ROUTER).unwrap(),
+            shared: sliplib_yaml::from_str(ROUTER).unwrap(),
             metrics: metrics("198.51.100.1:9324"),
         };
         let written = file(&sliplib_yaml::to_string(&router).unwrap());

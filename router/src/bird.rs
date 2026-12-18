@@ -14,9 +14,7 @@ use std::path::Path;
 pub const BIRD_CONTROL_SOCKET: &str = "/run/bird.ctl";
 
 async fn birdc(command: &str) -> Result<String> {
-    let reply = crate::birdc::command(Path::new(BIRD_CONTROL_SOCKET), command).await?;
-    anyhow::ensure!(!reply.is_error(), "birdc {command} failed: {}", reply.text);
-    Ok(reply.text)
+    crate::birdc::command(Path::new(BIRD_CONTROL_SOCKET), command).await
 }
 
 /// For a `strict bind yes` protocol whose local address doesn't exist yet at bind

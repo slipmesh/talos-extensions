@@ -15,7 +15,7 @@
 //! Reply codes are stable per BIRD's own convention (confirmed empirically: `0003`/`1002`/`2002`/
 //! `1015`/`0000` for various successful replies, `8002` for a config syntax error) - codes `>=
 //! 8000` mean an error, as BIRD's own error replies use them (e.g. `8007 Access denied` in
-//! `nest/cli.h`). See [`Reply::is_error`].
+//! `nest/cli.h`).
 //!
 //! On connect, BIRD immediately sends a one-line greeting (e.g. `0001 BIRD 3.4.0 ready.`, itself
 //! a normal final-line-only reply) before any command is sent - `command` consumes and discards
@@ -32,22 +32,6 @@ use tokio::net::UnixStream;
 /// budget for a legitimately slow reply: unbounded, a wedged socket would stop
 /// `bird_health_watchdog` (main.rs) for good.
 const COMMAND_TIMEOUT: Duration = Duration::from_secs(10);
-
-/// A fully-parsed reply: the final line's numeric code, plus the concatenated text of every line
-/// (code prefixes stripped, newlines kept) - equivalent to what `birdc <command>` would print,
-/// minus `birdc`'s own filtering of the trailing `0000` sentinel line and minus its "BIRD ready."
-/// banner passthrough.
-pub struct Reply {
-    pub code: u16,
-    pub text: String,
-}
-
-impl Reply {
-    /// BIRD's own convention (see this module's doc comment): a code `>= 8000` is an error.
-    pub fn is_error(&self) -> bool {
-        self.code >= 8000
-    }
-}
 
 /// The 4-digit numeric code a line starts with, if it has one - present on every line except a
 /// "continuation, same code as previous" one (a single leading space, no digits at all).
@@ -67,6 +51,11 @@ fn is_final_line(line: &str) -> bool {
     line.as_bytes().get(4) == Some(&b' ') && line_code(line).is_some()
 }
 
+/// BIRD's own convention, see this module's doc comment.
+fn is_error(code: u16) -> bool {
+    code >= 8000
+}
+
 /// Strips a leading `<4-digit code><sep>` if present, returning just the text - both the "code
 /// changed" (`NNNN-`/`NNNN `) and "code unchanged" (single leading space) continuation forms are
 /// exactly one byte in from this pattern's perspective (dash, space, or the text's own first
@@ -84,10 +73,9 @@ fn strip_code_prefix(line: &str) -> &str {
 }
 
 /// Sends `command` over a fresh connection to BIRD's control socket at `socket_path` and returns
-/// the parsed [`Reply`] - bounded by `COMMAND_TIMEOUT` overall (connect + greeting + reply), see
-/// that constant's own doc comment for why an unbounded wait here is worse than just this call
-/// failing.
-pub async fn command(socket_path: &Path, command: &str) -> Result<Reply> {
+/// the text of the reply, every line of it with its code stripped - the trailing `0000` line and
+/// all. An error reply is an error here.
+pub async fn command(socket_path: &Path, command: &str) -> Result<String> {
     tokio::time::timeout(COMMAND_TIMEOUT, command_inner(socket_path, command))
         .await
         .with_context(|| {
@@ -95,7 +83,7 @@ pub async fn command(socket_path: &Path, command: &str) -> Result<Reply> {
         })?
 }
 
-async fn command_inner(socket_path: &Path, command: &str) -> Result<Reply> {
+async fn command_inner(socket_path: &Path, command: &str) -> Result<String> {
     let stream = UnixStream::connect(socket_path).await.with_context(|| {
         format!(
             "failed to connect to {} for command {command:?}",
@@ -149,7 +137,12 @@ async fn command_inner(socket_path: &Path, command: &str) -> Result<Reply> {
         if final_line {
             let code = last_code
                 .with_context(|| format!("reply to {command:?} had no reply code at all"))?;
-            return Ok(Reply { code, text });
+            anyhow::ensure!(
+                !is_error(code),
+                "BIRD refused {command:?}: {}",
+                text.trim_end()
+            );
+            return Ok(text);
         }
     }
 }
@@ -191,19 +184,7 @@ mod tests {
 
     #[test]
     fn codes_8000_and_above_are_errors() {
-        assert!(
-            Reply {
-                code: 8002,
-                text: String::new()
-            }
-            .is_error()
-        );
-        assert!(
-            !Reply {
-                code: 3,
-                text: String::new()
-            }
-            .is_error()
-        );
+        assert!(is_error(8000));
+        assert!(!is_error(13));
     }
 }

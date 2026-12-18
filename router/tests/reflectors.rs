@@ -175,14 +175,9 @@ impl Node {
     }
 
     async fn birdc(&self, command: &str) -> String {
-        let reply = birdc::command(&self.socket, command).await.unwrap();
-        assert!(
-            !reply.is_error(),
-            "{}: {command}: {}",
-            self.name,
-            reply.text
-        );
-        reply.text
+        birdc::command(&self.socket, command)
+            .await
+            .unwrap_or_else(|error| panic!("{}: {error:#}", self.name))
     }
 
     /// Its sessions that are not established.

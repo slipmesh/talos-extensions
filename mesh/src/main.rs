@@ -1,7 +1,6 @@
 use common::daemon::{MESH_CONFIG_PATH, MeshDaemonConfig, MetricsConfig};
 use mesh::{gc, metrics};
 use sliplib_awg::genl::AwgClient;
-use sliplib_awg::handshake;
 use sliplib_awg::interface;
 use sliplib_config::awg as config;
 use sliplib_net::route::RtClient;
@@ -38,7 +37,7 @@ async fn run() -> Result<()> {
     let daemon = MeshDaemonConfig::read(Path::new(MESH_CONFIG_PATH))
         .context("failed to read the config file")?;
     daemon.validate().context("config validation failed")?;
-    let cfg = Arc::new(daemon.mesh);
+    let cfg = Arc::new(daemon.shared);
 
     tracing::info!(interfaces = cfg.interfaces.len(), "starting mesh");
 
@@ -76,7 +75,6 @@ async fn run() -> Result<()> {
         );
     }
 
-    log_handshake_summary(&mut awg, &cfg).await;
     spawn_metrics(daemon.metrics.as_ref(), &cfg);
 
     // A config change restarts the service, so there is nothing more to converge until SIGTERM.
@@ -84,8 +82,7 @@ async fn run() -> Result<()> {
     std::future::pending().await
 }
 
-/// Starts the metrics endpoint, if this node is configured for one, as a task of its own with its
-/// own `AwgClient` inside `metrics::run`.
+/// Starts the metrics endpoint, if this node is configured for one, as a task of its own.
 ///
 /// A failure here is logged and dropped rather than returned: the mesh must survive a listener that
 /// could not bind; the scrape failing is itself the signal, which is the whole reason this serves
@@ -102,30 +99,6 @@ fn spawn_metrics(metrics: Option<&MetricsConfig>, cfg: &Arc<config::AwgConfig>) 
             tracing::error!(error = %e, "metrics endpoint stopped - the mesh stays up");
         }
     });
-}
-
-/// One-time diagnostic dump of every peer's handshake state right after convergence. Best-effort: a
-/// failed dump on one interface is logged and skipped, never fatal.
-async fn log_handshake_summary(awg: &mut AwgClient, cfg: &config::AwgConfig) {
-    for iface in &cfg.interfaces {
-        match handshake::dump_peers(awg, &iface.name).await {
-            Ok(peers) => {
-                for peer in &iface.peers {
-                    let last_handshake =
-                        peers.get(&peer.public_key).map_or(0, |p| p.last_handshake);
-                    tracing::info!(
-                        iface = iface.name,
-                        public_key = peer.public_key,
-                        last_handshake_unix = last_handshake,
-                        "peer handshake status at startup"
-                    );
-                }
-            }
-            Err(e) => {
-                tracing::warn!(iface = iface.name, error = %e, "failed to read handshake summary");
-            }
-        }
-    }
 }
 
 #[cfg(test)]

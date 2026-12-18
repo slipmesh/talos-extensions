@@ -26,12 +26,11 @@ use std::net::SocketAddr;
 use std::num::NonZeroUsize;
 use std::sync::Arc;
 use std::time::Duration;
-use tokio::sync::Mutex;
 use tokio::time::timeout;
 
-/// A `GetDevice` dump is a local round trip that normally takes microseconds. This is not a
-/// latency budget but a liveness one: netlink offers no cancellation, so a request that never
-/// completes would otherwise hold the only client this task has for the life of the process.
+/// A dump is a local round trip that normally takes microseconds. Netlink offers no cancellation: one
+/// that never completes would hold the scrape until Prometheus gives up, and no interface would be
+/// reported at all.
 const DUMP_TIMEOUT: Duration = Duration::from_secs(2);
 
 /// Scrapes served at once; past it a client waits in the listen backlog.
@@ -150,57 +149,31 @@ pub fn render(cfg: &AwgConfig, dumps: &Dumps) -> Result<String> {
     Ok(out)
 }
 
-/// Dumps every configured interface for one scrape.
+/// Every configured interface as the kernel dumps it, on a socket of the scrape's own.
 ///
-/// Holds the task's one `AwgClient`; `dump_peers` takes it `&mut`, so scrapes serialize on it. A
-/// dump that times out drops the client so the next scrape reconnects, rather than inheriting a
-/// session that may never answer again. A failure on one interface is recorded as that interface's
-/// own, never as a failed scrape: a 500 would make the whole node look dead because one link could
-/// not be read.
-async fn collect(client: &Mutex<Option<AwgClient>>, cfg: &AwgConfig) -> Dumps {
-    let mut guard = client.lock().await;
+/// A failure on one interface is recorded as that interface's own, never as a failed scrape: a 500
+/// would make the whole node look dead because one link could not be read.
+async fn collect(cfg: &AwgConfig) -> Dumps {
+    let mut awg = AwgClient::connect()
+        .inspect_err(|e| tracing::warn!(error = %e, "metrics: failed to open a genetlink socket"))
+        .ok();
     let mut dumps = Dumps::new();
-
-    // One connect attempt per scrape, not per interface: if opening the socket fails it will fail
-    // the same way for every interface behind it, and retrying down the list would only multiply
-    // the log line and the latency by however many interfaces the node has.
-    if guard.is_none() {
-        match AwgClient::connect() {
-            Ok(client) => *guard = Some(client),
-            Err(e) => {
-                tracing::warn!(error = %e, "metrics: failed to open its own genetlink socket");
-                return cfg
-                    .interfaces
-                    .iter()
-                    .map(|iface| (iface.name.clone(), None))
-                    .collect();
-            }
-        }
-    }
-
     for iface in &cfg.interfaces {
-        let Some(awg) = guard.as_mut() else {
-            // An earlier interface timed out and dropped the client. Reconnecting mid-scrape would
-            // only risk waiting out the same timeout again, so the rest of this scrape reports
-            // itself unread and the next one starts with a fresh socket.
-            dumps.insert(iface.name.clone(), None);
-            continue;
-        };
-
-        let dump = match timeout(DUMP_TIMEOUT, dump_peers(awg, &iface.name)).await {
-            Ok(Ok(peers)) => Some(peers),
-            Ok(Err(e)) => {
-                tracing::warn!(iface = iface.name, error = %e, "metrics: dump failed");
-                None
-            }
-            Err(_) => {
-                tracing::warn!(
-                    iface = iface.name,
-                    "metrics: dump timed out, reconnecting for the next scrape"
-                );
-                *guard = None;
-                None
-            }
+        let dump = match awg.as_mut() {
+            Some(client) => match timeout(DUMP_TIMEOUT, dump_peers(client, &iface.name)).await {
+                Ok(Ok(peers)) => Some(peers),
+                Ok(Err(e)) => {
+                    tracing::warn!(iface = iface.name, error = %e, "metrics: dump failed");
+                    None
+                }
+                Err(_) => {
+                    tracing::warn!(iface = iface.name, "metrics: dump timed out");
+                    // The rest of this scrape would only wait out the same timeout.
+                    awg = None;
+                    None
+                }
+            },
+            None => None,
         };
         dumps.insert(iface.name.clone(), dump);
     }
@@ -219,16 +192,13 @@ pub async fn run(listen: SocketAddr, cfg: Arc<AwgConfig>) -> Result<()> {
     let listener = sliplib_runtime::metrics::bind(listen)
         .with_context(|| format!("failed to bind the metrics socket to {listen}"))?;
     tracing::info!(%listen, "metrics endpoint listening");
-    // Connected lazily, in `collect`: at startup this would race `ext-router` for nothing, and a
-    // client that has to be rebuilt after a timeout needs the same path anyway.
-    let client: Arc<Mutex<Option<AwgClient>>> = Arc::new(Mutex::new(None));
     sliplib_runtime::metrics::serve(listener, CONNECTIONS, move |path| {
         if path != "/metrics" {
             return None;
         }
-        let (cfg, client) = (Arc::clone(&cfg), Arc::clone(&client));
+        let cfg = Arc::clone(&cfg);
         let page: Rendering<anyhow::Error> = Box::pin(async move {
-            let dumps = collect(&client, &cfg).await;
+            let dumps = collect(&cfg).await;
             let body = render(&cfg, &dumps)?;
             Ok(Page {
                 content_type: OPENMETRICS,
