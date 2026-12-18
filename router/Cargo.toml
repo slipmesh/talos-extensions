@@ -32,7 +32,7 @@ required-features = ["runtime"]
 
 [features]
 default = ["runtime"]
-# The netlink-backed modules and the binary over them; `config` builds without any of it.
+# The netlink-backed modules and the binary over them; `bird_conf` builds without any of it.
 runtime = ["dep:nix", "sliplib-net/netlink"]
 
 [dev-dependencies]

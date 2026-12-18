@@ -12,8 +12,8 @@ description = "Offline generator for Talos machine-config patches (mesh, router 
 name = "slipmesh-taloscfg"
 path = "src/main.rs"
 
-# The daemon crates come in for their config types only - `default-features = false` leaves the
-# netlink-backed modules out, which is what lets this generator build off Linux.
+# The daemon crates come in for their templates and the rendering of them - `default-features =
+# false` leaves the netlink-backed modules out, which is what lets this generator build off Linux.
 [dependencies]
 anyhow.workspace = true
 base16ct = { version = "1.0.0", features = ["alloc"] }
