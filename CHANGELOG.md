@@ -5,6 +5,20 @@ All notable changes to this project will be documented in this file.
 This project adheres to [Keep a Changelog](https://keepachangelog.com/en/1.0.0/)
 and follows [Semantic Versioning](https://semver.org/).
 
+## [1.15.0-rc.0+sm.3] - 2026-12-18
+
+### Build system 🛠️
+
+- Update non-major (main) (#234)
+
+### Changed 🔧
+
+- Simplify the daemons and the patch generator (#236)
+
+### Fixed 🐛
+
+- Take decoys removed from the config off the interface (#237)
+
 ## [1.15.0-rc.0+sm.2] - 2026-12-17
 
 ### Added ✨
