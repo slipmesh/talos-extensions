@@ -1,5 +1,5 @@
 use common::daemon::{MESH_CONFIG_PATH, MeshDaemonConfig, MetricsConfig};
-use mesh::{gc, metrics};
+use mesh::metrics;
 use sliplib_awg::genl::AwgClient;
 use sliplib_awg::interface;
 use sliplib_config::awg as config;
@@ -46,7 +46,7 @@ async fn run() -> Result<()> {
     // GC first: an interface that is gone from the config may hold the port of the one replacing
     // it, which then fails to bind.
     let desired_names: HashSet<&str> = cfg.interfaces.iter().map(|i| i.name.as_str()).collect();
-    gc::gc(&rt, cfg.interface_prefix.as_str(), &desired_names)
+    interface::delete_unnamed(&rt, cfg.interface_prefix.as_str(), &desired_names)
         .await
         .context("GC pass failed")?;
 
@@ -97,7 +97,7 @@ fn spawn_metrics(metrics: Option<&MetricsConfig>, cfg: &Arc<config::AwgConfig>) 
     {
         tracing::error!(
             error = %format_args!("{e:#}"),
-            "metrics endpoint stopped - the mesh stays up"
+            "metrics endpoint could not bind - the mesh stays up"
         );
     }
 }
@@ -116,22 +116,14 @@ mod tests {
             interfaces: vec![],
         });
         spawn_metrics(Some(&MetricsConfig { listen }), &cfg);
-        for _ in 0..200 {
-            if let Ok(mut stream) = tokio::net::TcpStream::connect(listen).await {
-                use tokio::io::{AsyncReadExt, AsyncWriteExt};
-                stream
-                    .write_all(
-                        b"GET /metrics HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n",
-                    )
-                    .await
-                    .unwrap();
-                let mut response = String::new();
-                stream.read_to_string(&mut response).await.unwrap();
-                assert!(response.starts_with("HTTP/1.1 200"), "{response}");
-                return;
-            }
-            tokio::time::sleep(Duration::from_millis(10)).await;
-        }
-        panic!("nothing listens at {listen}");
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        let mut stream = tokio::net::TcpStream::connect(listen).await.unwrap();
+        stream
+            .write_all(b"GET /metrics HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n")
+            .await
+            .unwrap();
+        let mut response = String::new();
+        stream.read_to_string(&mut response).await.unwrap();
+        assert!(response.starts_with("HTTP/1.1 200"), "{response}");
     }
 }

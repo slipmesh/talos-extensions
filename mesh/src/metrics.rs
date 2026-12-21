@@ -57,8 +57,8 @@ struct BuildLabels {
     version: String,
 }
 
-/// The whole exposition, from the config (labels) and the dump (values). Pure: everything that can
-/// be got wrong here is got wrong without a kernel in the room.
+/// Every series, from the config (labels) and the dump (values). Pure: everything that can be got
+/// wrong here is got wrong without a kernel in the room.
 pub fn registry(cfg: &AwgConfig, dumps: &Dumps) -> Registry {
     let mut registry = Registry::with_prefix("slipmesh");
 
@@ -146,10 +146,9 @@ pub fn registry(cfg: &AwgConfig, dumps: &Dumps) -> Registry {
 /// would make the whole node look dead because one link could not be read.
 async fn collect(cfg: &AwgConfig) -> Dumps {
     let mut awg = AwgClient::connect()
-        .map_err(anyhow::Error::from)
         .inspect_err(|e| {
             tracing::warn!(
-                error = %format_args!("{e:#}"),
+                error = e as &dyn std::error::Error,
                 "metrics: failed to open a genetlink socket"
             );
         })
@@ -162,7 +161,7 @@ async fn collect(cfg: &AwgConfig) -> Dumps {
                 Ok(Err(e)) => {
                     tracing::warn!(
                         iface = iface.name,
-                        error = %format_args!("{:#}", anyhow::Error::from(e)),
+                        error = &e as &dyn std::error::Error,
                         "metrics: dump failed"
                     );
                     None
@@ -181,10 +180,7 @@ async fn collect(cfg: &AwgConfig) -> Dumps {
     dumps
 }
 
-/// Serves `GET /metrics` on `listen` until the process ends.
-///
-/// If this task dies outright the mesh stays up - the scrape failing is then the signal, which is
-/// the whole point of serving rather than writing a file.
+/// Binds `listen` and serves `GET /metrics` there, in a task of its own, until the process ends.
 ///
 /// The mesh loopback belongs to `ext-router`, which Talos may start after this one: the listener
 /// binds before the address exists and answers once it appears, Prometheus reading `up=0` until

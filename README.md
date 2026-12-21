@@ -128,7 +128,7 @@ kernel's current value alone. A module older than 3.1 refuses them, and with the
 
 On every start, `mesh` deletes each interface whose netlink link-kind (`IFLA_INFO_KIND`, what
 `ip -d link show` reports as `type amneziawg`) is `amneziawg`, whose name starts with the config's
-`interface_prefix`, and which the config does not name (`gc.rs`). An `amneziawg` interface of
+`interface_prefix`, and which the config does not name. An `amneziawg` interface of
 another prefix is someone else's on the node, and `mesh` leaves it alone.
 
 ### Metrics
