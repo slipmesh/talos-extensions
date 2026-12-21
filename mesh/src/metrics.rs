@@ -10,9 +10,7 @@
 //! a `Registry` is built fresh each time, so a peer removed from the config is simply never
 //! registered again.
 
-use anyhow::{Context, Result};
 use prometheus_client::encoding::EncodeLabelSet;
-use prometheus_client::encoding::text::encode;
 use prometheus_client::metrics::counter::Counter;
 use prometheus_client::metrics::family::Family;
 use prometheus_client::metrics::gauge::Gauge;
@@ -20,10 +18,9 @@ use prometheus_client::registry::Registry;
 use sliplib_awg::genl::AwgClient;
 use sliplib_awg::handshake::{PeerStats, dump_peers};
 use sliplib_config::awg::AwgConfig;
-use sliplib_runtime::metrics::{OPENMETRICS, Page, Rendering};
 use std::collections::{BTreeMap, HashMap};
+use std::convert::Infallible;
 use std::net::SocketAddr;
-use std::num::NonZeroUsize;
 use std::sync::Arc;
 use std::time::Duration;
 use tokio::time::timeout;
@@ -32,9 +29,6 @@ use tokio::time::timeout;
 /// that never completes would hold the scrape until Prometheus gives up, and no interface would be
 /// reported at all.
 const DUMP_TIMEOUT: Duration = Duration::from_secs(2);
-
-/// Scrapes served at once; past it a client waits in the listen backlog.
-const CONNECTIONS: NonZeroUsize = NonZeroUsize::new(4).unwrap();
 
 /// One interface's dump, or `None` when reading it failed this scrape.
 pub type Dumps = BTreeMap<String, Option<HashMap<String, PeerStats>>>;
@@ -65,7 +59,7 @@ struct BuildLabels {
 
 /// The whole exposition, from the config (labels) and the dump (values). Pure: everything that can
 /// be got wrong here is got wrong without a kernel in the room.
-pub fn render(cfg: &AwgConfig, dumps: &Dumps) -> Result<String> {
+pub fn registry(cfg: &AwgConfig, dumps: &Dumps) -> Registry {
     let mut registry = Registry::with_prefix("slipmesh");
 
     let build_info = Family::<BuildLabels, Gauge>::default();
@@ -143,10 +137,7 @@ pub fn render(cfg: &AwgConfig, dumps: &Dumps) -> Result<String> {
         "Whether this scrape could read the interface from the kernel",
         dump_ok,
     );
-
-    let mut out = String::new();
-    encode(&mut out, &registry).context("encoding the metrics")?;
-    Ok(out)
+    registry
 }
 
 /// Every configured interface as the kernel dumps it, on a socket of the scrape's own.
@@ -155,7 +146,13 @@ pub fn render(cfg: &AwgConfig, dumps: &Dumps) -> Result<String> {
 /// would make the whole node look dead because one link could not be read.
 async fn collect(cfg: &AwgConfig) -> Dumps {
     let mut awg = AwgClient::connect()
-        .inspect_err(|e| tracing::warn!(error = %e, "metrics: failed to open a genetlink socket"))
+        .map_err(anyhow::Error::from)
+        .inspect_err(|e| {
+            tracing::warn!(
+                error = %format_args!("{e:#}"),
+                "metrics: failed to open a genetlink socket"
+            );
+        })
         .ok();
     let mut dumps = Dumps::new();
     for iface in &cfg.interfaces {
@@ -163,7 +160,11 @@ async fn collect(cfg: &AwgConfig) -> Dumps {
             Some(client) => match timeout(DUMP_TIMEOUT, dump_peers(client, &iface.name)).await {
                 Ok(Ok(peers)) => Some(peers),
                 Ok(Err(e)) => {
-                    tracing::warn!(iface = iface.name, error = %e, "metrics: dump failed");
+                    tracing::warn!(
+                        iface = iface.name,
+                        error = %format_args!("{:#}", anyhow::Error::from(e)),
+                        "metrics: dump failed"
+                    );
                     None
                 }
                 Err(_) => {
@@ -180,7 +181,7 @@ async fn collect(cfg: &AwgConfig) -> Dumps {
     dumps
 }
 
-/// Serves `GET /metrics` until the process ends.
+/// Serves `GET /metrics` on `listen` until the process ends.
 ///
 /// If this task dies outright the mesh stays up - the scrape failing is then the signal, which is
 /// the whole point of serving rather than writing a file.
@@ -188,32 +189,20 @@ async fn collect(cfg: &AwgConfig) -> Dumps {
 /// The mesh loopback belongs to `ext-router`, which Talos may start after this one: the listener
 /// binds before the address exists and answers once it appears, Prometheus reading `up=0` until
 /// then.
-pub async fn run(listen: SocketAddr, cfg: Arc<AwgConfig>) -> Result<()> {
-    let listener = sliplib_runtime::metrics::bind(listen)
-        .with_context(|| format!("failed to bind the metrics socket to {listen}"))?;
-    tracing::info!(%listen, "metrics endpoint listening");
-    sliplib_runtime::metrics::serve(listener, CONNECTIONS, move |path| {
-        if path != "/metrics" {
-            return None;
-        }
+pub fn serve(listen: SocketAddr, cfg: Arc<AwgConfig>) -> std::io::Result<()> {
+    sliplib_runtime::metrics::serve(listen, move || {
         let cfg = Arc::clone(&cfg);
-        let page: Rendering<anyhow::Error> = Box::pin(async move {
+        async move {
             let dumps = collect(&cfg).await;
-            let body = render(&cfg, &dumps)?;
-            Ok(Page {
-                content_type: OPENMETRICS,
-                body,
-            })
-        });
-        Some(page)
+            Ok::<_, Infallible>(registry(&cfg, &dumps))
+        }
     })
-    .await;
-    Ok(())
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use prometheus_client::encoding::text::encode;
     use sliplib_config::Obfuscation;
     use sliplib_config::awg::{InterfaceEntry, PeerEntry};
 
@@ -280,6 +269,12 @@ mod tests {
         ])
     }
 
+    fn render(cfg: &AwgConfig, dumps: &Dumps) -> String {
+        let mut out = String::new();
+        encode(&mut out, &registry(cfg, dumps)).unwrap();
+        out
+    }
+
     fn series(out: &str, name: &str) -> Vec<String> {
         out.lines()
             .filter(|l| l.starts_with(name))
@@ -292,8 +287,7 @@ mod tests {
         let out = render(
             &config(),
             &dumps(Some(stats(NOW - 10, 1, 2)), Some(stats(NOW - 10, 3, 4))),
-        )
-        .unwrap();
+        );
         let handshakes = series(&out, "slipmesh_mesh_peer_last_handshake_seconds{");
         assert_eq!(handshakes.len(), 2, "{out}");
         // A base64 public key is unreadable on a dashboard; the name is what a human picks a
@@ -307,8 +301,7 @@ mod tests {
         let out = render(
             &config(),
             &dumps(Some(stats(0, 0, 0)), Some(stats(NOW - 10, 3, 4))),
-        )
-        .unwrap();
+        );
         assert!(
             !series(&out, "slipmesh_mesh_peer_last_handshake_seconds{")
                 .iter()
@@ -321,7 +314,7 @@ mod tests {
     fn a_failed_dump_marks_that_interface_and_leaves_the_others_alone() {
         let mut d = dumps(Some(stats(NOW - 10, 1, 2)), Some(stats(NOW - 10, 3, 4)));
         d.insert("mesh-node-a".to_string(), None);
-        let out = render(&config(), &d).unwrap();
+        let out = render(&config(), &d);
         let ok = series(&out, "slipmesh_mesh_interface_dump_ok{");
         assert!(
             ok.iter()
@@ -343,7 +336,7 @@ mod tests {
 
     #[test]
     fn interface_peers_counts_what_the_config_declares() {
-        let out = render(&config(), &dumps(None, None)).unwrap();
+        let out = render(&config(), &dumps(None, None));
         let counts = series(&out, "slipmesh_mesh_interface_peers{");
         assert!(
             counts
@@ -355,7 +348,7 @@ mod tests {
 
     #[test]
     fn byte_counters_come_through_as_counters() {
-        let out = render(&config(), &dumps(Some(stats(NOW - 10, 4096, 2048)), None)).unwrap();
+        let out = render(&config(), &dumps(Some(stats(NOW - 10, 4096, 2048)), None));
         assert!(
             out.contains("# TYPE slipmesh_mesh_peer_rx_bytes counter"),
             "{out}"
@@ -376,7 +369,7 @@ mod tests {
 
     #[test]
     fn build_info_is_reported() {
-        let out = render(&config(), &dumps(None, None)).unwrap();
+        let out = render(&config(), &dumps(None, None));
         assert!(out.contains("component=\"mesh\""), "{out}");
     }
 }

@@ -92,12 +92,14 @@ fn spawn_metrics(metrics: Option<&MetricsConfig>, cfg: &Arc<config::AwgConfig>) 
         return;
     };
     let listen = metrics.listen;
-    let cfg = Arc::clone(cfg);
-    tokio::spawn(async move {
-        if let Err(e) = metrics::run(listen, cfg).await {
-            tracing::error!(error = %e, "metrics endpoint stopped - the mesh stays up");
-        }
-    });
+    if let Err(e) = metrics::serve(listen, Arc::clone(cfg))
+        .with_context(|| format!("failed to bind the metrics socket to {listen}"))
+    {
+        tracing::error!(
+            error = %format_args!("{e:#}"),
+            "metrics endpoint stopped - the mesh stays up"
+        );
+    }
 }
 
 #[cfg(test)]
