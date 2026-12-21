@@ -78,14 +78,6 @@ fn read_slipmesh(inputs: &[PathBuf]) -> Result<File> {
     Ok(files)
 }
 
-fn shown(inputs: &[PathBuf]) -> String {
-    let shown: Vec<String> = inputs
-        .iter()
-        .map(|path| path.display().to_string())
-        .collect();
-    shown.join(", ")
-}
-
 /// A warning for every `template` document reaching one of `targets` whose `base` is not the hash
 /// of its daemon's current reference template, with how its text differs from that reference.
 fn base_warnings(files: &File, targets: &[&str]) -> Result<Vec<String>> {
@@ -135,8 +127,7 @@ fn generate(
     patches_dir: &Path,
 ) -> Result<()> {
     let files = read_slipmesh(inputs)?;
-    // About the network as a whole, naming no document.
-    let network = Mesh::of(&files).with_context(|| format!("reading {}", shown(inputs)))?;
+    let network = Mesh::of(&files)?;
     let settings = TalosSettings::of(&files)?;
     if let Some(n) = node {
         network.node_on(n, Platform::Talos)?;
