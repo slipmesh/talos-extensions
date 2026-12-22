@@ -95,7 +95,7 @@ pub fn registry(cfg: &AwgConfig, dumps: &Dumps) -> Registry {
             let labels = PeerLabels {
                 interface: iface.name.clone(),
                 peer: peer.public_key.clone(),
-                peer_name: peer.name.clone().unwrap_or_default(),
+                peer_name: peer.name.clone(),
             };
             interface_peers
                 .get_or_create(&InterfaceLabels {
@@ -210,12 +210,12 @@ mod tests {
     const PRIVATE_KEY: &str = "private-key-must-never-be-emitted";
     const NOW: u64 = 1_700_000_000;
 
-    fn peer(public_key: &str, name: Option<&str>) -> PeerEntry {
+    fn peer(public_key: &str, name: &str) -> PeerEntry {
         PeerEntry {
             public_key: public_key.to_string(),
-            name: name.map(str::to_string),
-            endpoint: Some("192.0.2.7:51820".to_string()),
-            allowed_ips: None,
+            name: name.to_string(),
+            endpoint: None,
+            allowed_ips: vec![],
             persistent_keepalive: None,
         }
     }
@@ -238,8 +238,8 @@ mod tests {
         AwgConfig {
             interface_prefix: "mesh-".to_owned().try_into().unwrap(),
             interfaces: vec![
-                iface("mesh-node-a", vec![peer(PEER_A, Some("node-a"))]),
-                iface("mesh-node-b", vec![peer(PEER_B, None)]),
+                iface("mesh-node-a", vec![peer(PEER_A, "node-a")]),
+                iface("mesh-node-b", vec![peer(PEER_B, "node-b")]),
             ],
         }
     }
