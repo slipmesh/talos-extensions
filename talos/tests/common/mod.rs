@@ -48,7 +48,7 @@ nodes:
 }
 
 /// What a run of `generate` gave: its exit status, stdout and stderr. The patch files go to
-/// `patches` beside the files.
+/// `patches` beside the files, the run's working directory.
 pub struct Run {
     pub success: bool,
     pub stdout: String,
@@ -64,11 +64,7 @@ pub fn generate(dir: &std::path::Path, files: &[(&str, &str)], args: &[&str]) ->
         std::fs::write(&path, text).unwrap();
         command.arg(path);
     }
-    let output = command
-        .arg("--patches-dir")
-        .arg(dir.join("patches"))
-        .output()
-        .unwrap();
+    let output = command.current_dir(dir).output().unwrap();
     Run {
         success: output.status.success(),
         stdout: String::from_utf8(output.stdout).unwrap(),

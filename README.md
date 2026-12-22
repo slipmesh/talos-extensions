@@ -495,15 +495,19 @@ missing. So `slipmesh.yaml` holds private keys in the clear, as the patch files 
 keep it where those are kept.
 
 ```sh
-slipmesh-talos generate --in mesh.yaml secrets.yaml talos.yaml # every node of talos, into ./patches
-slipmesh-talos generate --in cfg/*.yaml --node node-a --diff   # one node, print what would change, write nothing
-slipmesh-talos generate --in cfg/*.yaml --check                # validate only
+slipmesh-talos generate --in mesh.yaml secrets.yaml talos.yaml              # every node of talos, into ./patches
+slipmesh-talos generate --in cfg/*.yaml --node node-a --node node-b --diff  # two nodes, writes and prints what changed
+slipmesh-talos generate --in cfg/*.yaml --check --diff                      # print what would change, write nothing
 ```
 
-Every run renders and validates every node it was asked for before it writes any patch file, and
-none writes `slipmesh.yaml`. With `--node`, only the secrets that node's config needs have to be
-there: its own key, and for each of its links the peer's key and the link's obfuscation. `--check`
-and `--diff` write no patch file either.
+The patch files go to `patches/` in the working directory. `--node` may be repeated; without it,
+every node of `talos`. Every run renders and validates every node it was asked for before it
+writes any patch file, and none writes `slipmesh.yaml`. With `--node`, only the secrets those
+nodes' configs need have to be there: each one's own key, and for each of its links the peer's key
+and the link's obfuscation. `--check` writes no patch file; `--diff` prints each node's diff under
+a `<node>:` line, and with `--check` what would change. A run logs a `converge complete` line for
+each node: `added=1` for a new patch file, `updated=1` for a changed one. A failure is one
+`slipmesh-talos failed` line with every cause and exit code 1.
 
 `--diff` prints the value of every `private_key`, `header_protection_key` and `password` line, at
 any depth, as `<redacted>` when it is the same on both sides and as `<redacted, old>` and
