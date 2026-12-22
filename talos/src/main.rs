@@ -43,8 +43,7 @@ enum Command {
 fn main() -> ExitCode {
     sliplib_runtime::init_tracing();
     let matches = sliplib_tool::command(Cli::command(), &SPEC).get_matches();
-    if matches.subcommand_name() == Some(SPEC.command) {
-        let targets = sliplib_tool::targets(&matches, &SPEC);
+    if let Some(targets) = sliplib_tool::targets(&matches, &SPEC) {
         let talos = Talos {
             patches: PathBuf::from("patches"),
         };
@@ -66,15 +65,16 @@ struct Talos {
 }
 
 impl Tool for Talos {
+    type Prepared = TalosSettings;
     /// The patch file and its text.
     type Write = (PathBuf, String);
 
     /// Told in every mode, and failing none: the files are valid, and their writer should still
     /// know.
-    fn prepare(&self, run: &Run<'_>) -> Result<()> {
+    fn prepare(&self, run: &Run<'_>) -> Result<TalosSettings> {
         // Each refusal names its document, and with it the file.
         patches::check(run.files)?;
-        TalosSettings::of(run.files)?;
+        let settings = TalosSettings::of(run.files)?;
         let targets: Vec<&str> = run.nodes.iter().map(String::as_str).collect();
         for warning in sliplib_mesh::warnings::warnings(run.mesh)
             .iter()
@@ -85,13 +85,17 @@ impl Tool for Talos {
         for warning in base_warnings(run.files, &targets)? {
             eprintln!("warning: {warning}");
         }
-        Ok(())
+        Ok(settings)
     }
 
-    fn plan(&self, run: &Run<'_>, node: &str) -> Result<Planned<Self::Write>> {
-        let settings = TalosSettings::of(run.files)?;
+    fn plan(
+        &self,
+        run: &Run<'_>,
+        settings: &TalosSettings,
+        node: &str,
+    ) -> Result<Planned<Self::Write>> {
         // One line: a refusal's causes read as one sentence.
-        let after = patch_file::render(run.files, run.mesh, &settings, node)
+        let after = patch_file::render(run.files, run.mesh, settings, node)
             .map_err(|refusal| anyhow::anyhow!("{refusal:#}"))?;
         let path = self.patches.join(format!("{node}.yaml"));
         // A missing file is the from-scratch case; anything else must not read as "there was
@@ -106,7 +110,13 @@ impl Tool for Talos {
         })
     }
 
-    fn write(&self, _run: &Run<'_>, _node: &str, (path, text): Self::Write) -> Result<()> {
+    fn write(
+        &self,
+        _run: &Run<'_>,
+        _settings: &TalosSettings,
+        _node: &str,
+        (path, text): Self::Write,
+    ) -> Result<()> {
         std::fs::create_dir_all(&self.patches)
             .with_context(|| format!("creating {}", self.patches.display()))?;
         sliplib_fs::write_if_changed(&path, &text)?;
@@ -477,7 +487,7 @@ installer:
                 "a",
             ])
             .unwrap();
-        assert_eq!(sliplib_tool::targets(&matches, &SPEC).nodes, ["a"]);
+        assert_eq!(sliplib_tool::targets(&matches, &SPEC).unwrap().nodes, ["a"]);
         let matches = cli
             .try_get_matches_from(["slipmesh-talos", "template", "router"])
             .unwrap();

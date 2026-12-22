@@ -1123,7 +1123,7 @@ checksum = "0c790de23124f9ab44544d7ac05d60440adc586479ce501c1d6d7da3cd8c9cf5"
 [[package]]
 name = "sliplib-awg"
 version = "0.42.1"
-source = "git+https://github.com/slipmesh/sliplib?rev=d78ecc1a019e786a5493f0259269bd7a20aeb462#d78ecc1a019e786a5493f0259269bd7a20aeb462"
+source = "git+https://github.com/slipmesh/sliplib?rev=7af83652cd2503ef341b39741d96f109bb33bca9#7af83652cd2503ef341b39741d96f109bb33bca9"
 dependencies = [
  "futures",
  "genetlink",
@@ -1141,7 +1141,7 @@ dependencies = [
 [[package]]
 name = "sliplib-config"
 version = "0.42.1"
-source = "git+https://github.com/slipmesh/sliplib?rev=d78ecc1a019e786a5493f0259269bd7a20aeb462#d78ecc1a019e786a5493f0259269bd7a20aeb462"
+source = "git+https://github.com/slipmesh/sliplib?rev=7af83652cd2503ef341b39741d96f109bb33bca9#7af83652cd2503ef341b39741d96f109bb33bca9"
 dependencies = [
  "indexmap",
  "serde",
@@ -1154,7 +1154,7 @@ dependencies = [
 [[package]]
 name = "sliplib-fs"
 version = "0.42.1"
-source = "git+https://github.com/slipmesh/sliplib?rev=d78ecc1a019e786a5493f0259269bd7a20aeb462#d78ecc1a019e786a5493f0259269bd7a20aeb462"
+source = "git+https://github.com/slipmesh/sliplib?rev=7af83652cd2503ef341b39741d96f109bb33bca9#7af83652cd2503ef341b39741d96f109bb33bca9"
 dependencies = [
  "atomic-write-file",
  "thiserror",
@@ -1163,7 +1163,7 @@ dependencies = [
 [[package]]
 name = "sliplib-mesh"
 version = "0.42.1"
-source = "git+https://github.com/slipmesh/sliplib?rev=d78ecc1a019e786a5493f0259269bd7a20aeb462#d78ecc1a019e786a5493f0259269bd7a20aeb462"
+source = "git+https://github.com/slipmesh/sliplib?rev=7af83652cd2503ef341b39741d96f109bb33bca9#7af83652cd2503ef341b39741d96f109bb33bca9"
 dependencies = [
  "sliplib-config",
  "sliplib-net",
@@ -1174,7 +1174,7 @@ dependencies = [
 [[package]]
 name = "sliplib-net"
 version = "0.42.1"
-source = "git+https://github.com/slipmesh/sliplib?rev=d78ecc1a019e786a5493f0259269bd7a20aeb462#d78ecc1a019e786a5493f0259269bd7a20aeb462"
+source = "git+https://github.com/slipmesh/sliplib?rev=7af83652cd2503ef341b39741d96f109bb33bca9#7af83652cd2503ef341b39741d96f109bb33bca9"
 dependencies = [
  "futures",
  "ipnet",
@@ -1187,7 +1187,7 @@ dependencies = [
 [[package]]
 name = "sliplib-runtime"
 version = "0.42.1"
-source = "git+https://github.com/slipmesh/sliplib?rev=d78ecc1a019e786a5493f0259269bd7a20aeb462#d78ecc1a019e786a5493f0259269bd7a20aeb462"
+source = "git+https://github.com/slipmesh/sliplib?rev=7af83652cd2503ef341b39741d96f109bb33bca9#7af83652cd2503ef341b39741d96f109bb33bca9"
 dependencies = [
  "bytes",
  "http-body-util",
@@ -1206,7 +1206,7 @@ dependencies = [
 [[package]]
 name = "sliplib-secrets"
 version = "0.42.1"
-source = "git+https://github.com/slipmesh/sliplib?rev=d78ecc1a019e786a5493f0259269bd7a20aeb462#d78ecc1a019e786a5493f0259269bd7a20aeb462"
+source = "git+https://github.com/slipmesh/sliplib?rev=7af83652cd2503ef341b39741d96f109bb33bca9#7af83652cd2503ef341b39741d96f109bb33bca9"
 dependencies = [
  "aho-corasick",
  "base64",
@@ -1219,7 +1219,7 @@ dependencies = [
 [[package]]
 name = "sliplib-tool"
 version = "0.42.1"
-source = "git+https://github.com/slipmesh/sliplib?rev=d78ecc1a019e786a5493f0259269bd7a20aeb462#d78ecc1a019e786a5493f0259269bd7a20aeb462"
+source = "git+https://github.com/slipmesh/sliplib?rev=7af83652cd2503ef341b39741d96f109bb33bca9#7af83652cd2503ef341b39741d96f109bb33bca9"
 dependencies = [
  "anstream",
  "anstyle",
@@ -1235,7 +1235,7 @@ dependencies = [
 [[package]]
 name = "sliplib-yaml"
 version = "0.42.1"
-source = "git+https://github.com/slipmesh/sliplib?rev=d78ecc1a019e786a5493f0259269bd7a20aeb462#d78ecc1a019e786a5493f0259269bd7a20aeb462"
+source = "git+https://github.com/slipmesh/sliplib?rev=7af83652cd2503ef341b39741d96f109bb33bca9#7af83652cd2503ef341b39741d96f109bb33bca9"
 dependencies = [
  "serde",
  "serde_path_to_error",
