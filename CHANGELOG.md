@@ -5,6 +5,23 @@ All notable changes to this project will be documented in this file.
 This project adheres to [Keep a Changelog](https://keepachangelog.com/en/1.0.0/)
 and follows [Semantic Versioning](https://semver.org/).
 
+## [1.15.0-rc.0+sm.4] - 2026-12-22
+
+### Breaking changes 💥
+
+- Rename the generator to slipmesh-talos and give it the shared command line (#245)
+
+### Build system 🛠️
+
+- Update rust crate tokio to 1.55.0 (main) (#239)
+- Update pin-project-lite to 0.2.19 (#240)
+- Update sliplib to v0.41.0 (#241)
+- Update sliplib to v0.42.1 (main) (#242)
+
+### CI/CD ⚙️
+
+- Call the shared workflows from SvarogLab/.github v4.1.1 (#244)
+
 ## [1.15.0-rc.0+sm.3] - 2026-12-18
 
 ### Build system 🛠️
