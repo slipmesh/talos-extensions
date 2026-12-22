@@ -188,7 +188,10 @@ fn secret_field_values(text: &str) -> impl Iterator<Item = &str> {
         let value = value.trim_start();
         let value = match value.chars().next()? {
             '|' | '>' => return None,
-            quote @ ('"' | '\'') => value[1..].split(quote).next()?,
+            // To the line's last such quote: an escaped one inside is never the end.
+            quote @ ('"' | '\'') => value[1..]
+                .rsplit_once(quote)
+                .map_or(&value[1..], |(v, _)| v),
             _ => value.split(" #").next()?,
         };
         let value = value.trim();
@@ -249,6 +252,17 @@ mod tests {
         assert!(text.contains(" note: <redacted>\n"), "{text}");
         for secret in [&old, &new] {
             assert!(!text.contains(secret.as_str()), "{text}");
+        }
+    }
+
+    #[test]
+    fn a_quoted_value_is_masked_whole_however_it_escapes_its_quote() {
+        for (line, secret) in [
+            ("password: 'ab''cd'", "cd"),
+            ("password: \"ab\\\"cd\"", "cd"),
+        ] {
+            let text = diff_text("node-a", &format!("{line}\n"), "").unwrap();
+            assert!(!text.contains(secret), "{text}");
         }
     }
 
