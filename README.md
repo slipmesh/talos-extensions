@@ -351,11 +351,11 @@ patch.
 
 It only reads `slipmesh.yaml`. What writes into the file - its keys, its obfuscation,
 `mesh.interface_prefix` - is [`slipmesh`](https://github.com/slipmesh/sliplib#slipmesh), installed
-as [its README](https://github.com/slipmesh/sliplib#installing) says. Where the file lacks
+as [its README](https://github.com/slipmesh/sliplib#install) says. Where the file lacks
 something `generate` needs, the refusal names the `slipmesh` command that writes it. A file of
 another format version is refused, naming its version.
 
-### Installing
+### Install
 
 A release carries the tool built for Linux, statically linked, as `slipmesh-talos-linux-amd64` and
 `slipmesh-talos-linux-arm64`, with their checksums in `SHA256SUMS`:
