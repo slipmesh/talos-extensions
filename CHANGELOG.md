@@ -5,6 +5,20 @@ All notable changes to this project will be documented in this file.
 This project adheres to [Keep a Changelog](https://keepachangelog.com/en/1.0.0/)
 and follows [Semantic Versioning](https://semver.org/).
 
+## [1.15.0-rc.0+sm.5] - 2026-12-22
+
+### Breaking changes 💥
+
+- Take sliplib v0.44.0's peer endpoint by family and explicit allowed ips (#250)
+
+### Documentation 📚
+
+- Install slipmesh-talos from a release (#248)
+
+### Fixed 🐛
+
+- Mask generate's diff by value (#249)
+
 ## [1.15.0-rc.0+sm.4] - 2026-12-22
 
 ### Breaking changes 💥
