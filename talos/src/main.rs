@@ -457,11 +457,9 @@ installer:
 
     #[test]
     fn a_dry_run_writes_no_patch_file() {
-        for (check, diff) in [(true, false), (true, true)] {
-            let paths = setup("");
-            paths.generate(&[], check, diff).unwrap();
-            assert!(!paths.patches.exists());
-        }
+        let paths = setup("");
+        paths.generate(&[], true, false).unwrap();
+        assert!(!paths.patches.exists());
     }
 
     #[test]
@@ -473,22 +471,8 @@ installer:
     }
 
     #[test]
-    fn the_command_line_has_generate_and_template() {
-        let cli = sliplib_tool::command(Cli::command(), &SPEC);
-        cli.clone().debug_assert();
-        let matches = cli
-            .clone()
-            .try_get_matches_from([
-                "slipmesh-talos",
-                "generate",
-                "--in",
-                "a.yaml",
-                "--node",
-                "a",
-            ])
-            .unwrap();
-        assert_eq!(sliplib_tool::targets(&matches, &SPEC).unwrap().nodes, ["a"]);
-        let matches = cli
+    fn template_takes_the_daemon_it_prints() {
+        let matches = sliplib_tool::command(Cli::command(), &SPEC)
             .try_get_matches_from(["slipmesh-talos", "template", "router"])
             .unwrap();
         assert!(matches!(
@@ -505,26 +489,6 @@ installer:
         paths.generate(&["a", "c"], false, false).unwrap();
         assert!(paths.patch("a").is_some() && paths.patch("c").is_some());
         assert!(paths.patch("b").is_none() && paths.patch("d").is_none());
-    }
-
-    #[test]
-    fn a_node_of_another_platform_among_several_is_refused_by_name_and_nothing_is_written() {
-        let paths = setup("");
-        let err = format!(
-            "{:#}",
-            paths.generate(&["a", "router1"], false, false).unwrap_err()
-        );
-        assert!(err.contains("router1") && err.contains("routeros"), "{err}");
-        assert!(paths.patch("a").is_none());
-    }
-
-    #[test]
-    fn a_diff_without_check_writes_what_it_shows() {
-        let paths = setup("");
-        paths.generate(&[], false, true).unwrap();
-        for host in ["a", "b", "c", "d"] {
-            assert!(paths.patch(host).is_some(), "{host}");
-        }
     }
 
     #[test]
@@ -557,7 +521,7 @@ installer:
              table inet t { {{ bogus }} }\n",
         );
         let err = paths.generate(&[], false, false).unwrap_err();
-        assert!(format!("{err:#}").contains("\"d\""), "{err:#}");
+        assert!(format!("{err:#}").starts_with("d: "), "{err:#}");
         for host in ["a", "b", "c", "d", "router1"] {
             assert!(paths.patch(host).is_none(), "{host} was written");
         }

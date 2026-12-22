@@ -189,7 +189,6 @@ pub fn render(
         metrics: listener(loopback, metrics.router.as_ref()),
     };
     render_node(files, network, host, mesh_cfg, router_cfg)
-        .with_context(|| format!("node {host:?}"))
 }
 
 fn listener(loopback: Ipv4Addr, listener: Option<&Listener>) -> Option<MetricsConfig> {
