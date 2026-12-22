@@ -8,6 +8,7 @@
 use anyhow::{Context, Result};
 use clap::{CommandFactory, FromArgMatches, Parser, Subcommand};
 use sliplib_config::v2::{File, Platform};
+use sliplib_secrets::mask::Masker;
 use sliplib_tool::{Converged, Counts, Planned, Run, Spec, Tool};
 use slipmesh_talos::documents::{TalosSettings, Template};
 use slipmesh_talos::{defaults, patch_file, patches};
@@ -157,19 +158,45 @@ fn base_warnings(files: &File, targets: &[&str]) -> Result<Vec<String>> {
     Ok(warnings)
 }
 
-/// A unified diff of one host's patch file with its secrets masked, `None` when nothing would
-/// change. A file whose only change is a secret still has a diff: the masked line says it changed.
+/// A unified diff of one host's patch file with every value under a secret field of either side
+/// masked wherever it stands, `None` when nothing would change. A file whose only change is a secret
+/// still has a diff: the masked line says it changed.
 fn diff_text(host: &str, before: &str, after: &str) -> Option<String> {
     if before == after {
         return None;
     }
-    let (before, after) = slipmesh_talos::redact::mask_pair(before, after);
+    let masker = Masker::new([before, after].into_iter().flat_map(secret_field_values));
+    let (before, after) = masker.mask_pair(before, after);
     Some(slipmesh_talos::text::unified_diff(
         &before,
         &after,
         &format!("{host} (current)"),
         &format!("{host} (generated)"),
     ))
+}
+
+/// The value of every line of `text` that sets a secret field to a plain or quoted scalar: a key
+/// rotated out of the files is known only from the patch file still holding it, and a password only
+/// from its `patch` document. A block scalar's indicator is no value, and an empty or blank one
+/// would match everywhere.
+fn secret_field_values(text: &str) -> impl Iterator<Item = &str> {
+    text.lines().filter_map(|line| {
+        let (field, value) = line.trim_start_matches([' ', '-']).split_once(':')?;
+        if !["private_key", "header_protection_key", "password"].contains(&field.trim()) {
+            return None;
+        }
+        let value = value.trim_start();
+        let value = match value.chars().next()? {
+            '|' | '>' => return None,
+            // To the line's last such quote: an escaped one inside is never the end.
+            quote @ ('"' | '\'') => value[1..]
+                .rsplit_once(quote)
+                .map_or(&value[1..], |(v, _)| v),
+            _ => value.split(" #").next()?,
+        };
+        let value = value.trim();
+        (!value.is_empty()).then_some(value)
+    })
 }
 
 /// The lines of `diff_text`, none when nothing would change.
@@ -214,6 +241,37 @@ mod tests {
         assert!(text.contains("-  private_key: <redacted, old>"), "{text}");
         assert!(text.contains("+  private_key: <redacted, new>"), "{text}");
         assert!(text.contains("   private_key: <redacted>"), "{text}");
+    }
+
+    #[test]
+    fn a_key_a_patch_file_held_is_masked_under_any_field() {
+        let (old, new) = (key(), key());
+        let before = format!("private_key: '{old}'\nnote: {old}\n");
+        let after = format!("private_key: {new}\nnote: {old}\n");
+        let text = diff_text("node-a", &before, &after).unwrap();
+        assert!(text.contains(" note: <redacted>\n"), "{text}");
+        for secret in [&old, &new] {
+            assert!(!text.contains(secret.as_str()), "{text}");
+        }
+    }
+
+    #[test]
+    fn a_quoted_value_is_masked_whole_however_it_escapes_its_quote() {
+        for (line, secret) in [
+            ("password: 'ab''cd'", "cd"),
+            ("password: \"ab\\\"cd\"", "cd"),
+        ] {
+            let text = diff_text("node-a", &format!("{line}\n"), "").unwrap();
+            assert!(!text.contains(secret), "{text}");
+        }
+    }
+
+    #[test]
+    fn a_block_scalar_under_a_secret_field_masks_nothing_else() {
+        let before = "content: |\n  a\nprivate_key: |\n  b\n";
+        let after = "content: |\n  c\nprivate_key: |\n  b\n";
+        let text = diff_text("node-a", before, after).unwrap();
+        assert!(text.contains(" content: |\n"), "{text}");
     }
 
     /// The obfuscation of `a-b`, every field `slipmesh mint` writes.
