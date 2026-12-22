@@ -5,7 +5,7 @@ mod common;
 use common::{generate, network};
 use slipmesh_talos::defaults::{Service, document};
 
-/// The lines `generate --check` writes to stderr for `node`, or for every node.
+/// The warnings `generate --check` writes to stderr for `node`, or for every node.
 fn warned(node: Option<&str>) -> Vec<String> {
     let dir = tempfile::tempdir().unwrap();
     let mut args = vec!["--check"];
@@ -14,7 +14,11 @@ fn warned(node: Option<&str>) -> Vec<String> {
     }
     let run = generate(dir.path(), &[("slipmesh.yaml", &network())], &args);
     assert!(run.success, "{}", run.stderr);
-    run.stderr.lines().map(str::to_owned).collect()
+    run.stderr
+        .lines()
+        .filter(|line| line.starts_with("warning: "))
+        .map(str::to_owned)
+        .collect()
 }
 
 /// `network()` with the firewall template for `c` and `d` alone, made from a reference other than

@@ -41,7 +41,7 @@ enum Command {
 }
 
 fn main() -> ExitCode {
-    sliplib_runtime::init_tracing();
+    sliplib_runtime::init_tool_tracing();
     let matches = sliplib_tool::command(Cli::command(), &SPEC).get_matches();
     if let Some(targets) = sliplib_tool::targets(&matches, &SPEC) {
         let talos = Talos {

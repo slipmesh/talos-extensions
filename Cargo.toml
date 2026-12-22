@@ -25,15 +25,15 @@ clap = { version = "4.6.10", features = ["derive"] }
 # `serde` to render from the daemons' own context structs.
 minijinja = { version = "3.1.0", default-features = false, features = ["builtins", "serde"] }
 # Ours, from a release tag: sliplib is not published to crates.io.
-sliplib-awg = { git = "https://github.com/slipmesh/sliplib", rev = "7af83652cd2503ef341b39741d96f109bb33bca9" }
-sliplib-config = { git = "https://github.com/slipmesh/sliplib", rev = "7af83652cd2503ef341b39741d96f109bb33bca9" }
-sliplib-fs = { git = "https://github.com/slipmesh/sliplib", rev = "7af83652cd2503ef341b39741d96f109bb33bca9" }
-sliplib-mesh = { git = "https://github.com/slipmesh/sliplib", rev = "7af83652cd2503ef341b39741d96f109bb33bca9" }
-sliplib-net = { git = "https://github.com/slipmesh/sliplib", rev = "7af83652cd2503ef341b39741d96f109bb33bca9" }
-sliplib-runtime = { git = "https://github.com/slipmesh/sliplib", rev = "7af83652cd2503ef341b39741d96f109bb33bca9" }
-sliplib-secrets = { git = "https://github.com/slipmesh/sliplib", rev = "7af83652cd2503ef341b39741d96f109bb33bca9" }
-sliplib-tool = { git = "https://github.com/slipmesh/sliplib", rev = "7af83652cd2503ef341b39741d96f109bb33bca9" }
-sliplib-yaml = { git = "https://github.com/slipmesh/sliplib", rev = "7af83652cd2503ef341b39741d96f109bb33bca9" }
+sliplib-awg = { git = "https://github.com/slipmesh/sliplib", rev = "c20306ad03e5ea1724b74db188cc4acefd9d4384" }
+sliplib-config = { git = "https://github.com/slipmesh/sliplib", rev = "c20306ad03e5ea1724b74db188cc4acefd9d4384" }
+sliplib-fs = { git = "https://github.com/slipmesh/sliplib", rev = "c20306ad03e5ea1724b74db188cc4acefd9d4384" }
+sliplib-mesh = { git = "https://github.com/slipmesh/sliplib", rev = "c20306ad03e5ea1724b74db188cc4acefd9d4384" }
+sliplib-net = { git = "https://github.com/slipmesh/sliplib", rev = "c20306ad03e5ea1724b74db188cc4acefd9d4384" }
+sliplib-runtime = { git = "https://github.com/slipmesh/sliplib", rev = "c20306ad03e5ea1724b74db188cc4acefd9d4384" }
+sliplib-secrets = { git = "https://github.com/slipmesh/sliplib", rev = "c20306ad03e5ea1724b74db188cc4acefd9d4384" }
+sliplib-tool = { git = "https://github.com/slipmesh/sliplib", rev = "c20306ad03e5ea1724b74db188cc4acefd9d4384" }
+sliplib-yaml = { git = "https://github.com/slipmesh/sliplib", rev = "c20306ad03e5ea1724b74db188cc4acefd9d4384" }
 futures = "0.3.34"
 serde = { version = "1.0.230", features = ["derive"] }
 serde_json = "1.0.157"

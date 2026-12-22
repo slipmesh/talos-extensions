@@ -505,9 +505,9 @@ every node of `talos`. Every run renders and validates every node it was asked f
 writes any patch file, and none writes `slipmesh.yaml`. With `--node`, only the secrets those
 nodes' configs need have to be there: each one's own key, and for each of its links the peer's key
 and the link's obfuscation. `--check` writes no patch file; `--diff` prints each node's diff under
-a `<node>:` line, and with `--check` what would change. A run logs a `converge complete` line for
-each node: `added=1` for a new patch file, `updated=1` for a changed one. A failure is one
-`slipmesh-talos failed` line with every cause and exit code 1.
+a `<node>:` line to stdout, and with `--check` what would change. A run logs to stderr a
+`converge complete` line for each node: `added=1` for a new patch file, `updated=1` for a changed
+one. A failure is one `slipmesh-talos failed` line there with every cause and exit code 1.
 
 `--diff` prints the value of every `private_key`, `header_protection_key` and `password` line, at
 any depth, as `<redacted>` when it is the same on both sides and as `<redacted, old>` and
