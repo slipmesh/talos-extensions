@@ -26,9 +26,9 @@ no API client, no CRDs, no cluster membership required.
 
 ### One interface shape
 
-Every interface is the same shape: a name, addresses, a private key, and a list of peers. A peer
-with no `allowed_ips` gets the full-tunnel default (`0.0.0.0/0` + `::/0`) as its AllowedIPs: what
-goes into a link is decided by routing, not by the tunnel. `mesh` installs no routes. An interface
+Every interface is the same shape: a name, addresses, a private key, and a list of peers. A mesh
+peer's `allowed_ips` are `0.0.0.0/0` and `::/0`: what goes into a link is decided by routing, not by
+the tunnel. `mesh` installs no routes. An interface
 with a `fwmark` puts it on its own outer packets, which is how the routing rule of the mark keeps
 them out of the `egress` table; without one, `mesh` sends none, and the mark the interface has
 stays.
@@ -52,15 +52,18 @@ interfaces:
     mtu: 1420                          # unset leaves the kernel's default
     peers:
       - public_key: "...peer's base64 public key..."
-        endpoint: "192.0.2.7:51820"
-        # no allowed_ips -> full-tunnel
+        name: node-b                   # for display only
+        endpoint: {ipv4: 192.0.2.7, port: 51820}   # resolved in this family only
+        allowed_ips: ["0.0.0.0/0", "::/0"]
   - name: mesh-e5f6a7b8
     listen_port: 51821
     addresses: ["fe80::a1b2:c3d4/64"]
     private_key: "...base64, this node's own..."
     peers:
       - public_key: "...peer's base64 public key..."
+        name: node-c
         # no endpoint -> waited for, not dialed
+        allowed_ips: ["0.0.0.0/0", "::/0"]
     obfuscation:
       jc: 4
       jmin: 40
