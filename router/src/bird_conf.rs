@@ -1,6 +1,6 @@
 //! Renders `bird.conf` from a template given to the daemon at runtime, and the context that
-//! template reads. Pure, with no netlink or BIRD process behind it, so that `taloscfg` renders a
-//! node's template the same way the node will and refuses one that does not render.
+//! template reads. Pure, with no netlink or BIRD process behind it, so that `slipmesh-talos` renders
+//! a node's template the same way the node will and refuses one that does not render.
 
 use anyhow::Result;
 use common::template::{Template, VALUES, Values, ValuesContext};
@@ -46,7 +46,7 @@ fn render_iface_pattern(pattern: &InterfacePattern) -> String {
 /// next to `router.yaml`.
 pub const TEMPLATE_PATH: &str = "/etc/talos-extensions/router.conf.j2";
 
-/// The template `taloscfg` writes into the patch of a node no `template` document reaches.
+/// The template `slipmesh-talos` writes into the patch of a node no `template` document reaches.
 pub const REFERENCE_TEMPLATE: &str = include_str!("../templates/router.conf.j2");
 
 /// Every variable `render_config` supplies - the fields of `BirdConfigContext`.

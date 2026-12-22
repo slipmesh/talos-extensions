@@ -1,4 +1,4 @@
-//! `slipmesh-taloscfg generate` on the files of one network, however they are split.
+//! `slipmesh-talos generate` on the files of one network, however they are split.
 
 #[allow(dead_code, reason = "each test crate reads the part it needs")]
 mod common;

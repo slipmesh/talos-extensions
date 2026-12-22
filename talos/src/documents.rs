@@ -82,7 +82,7 @@ impl Base {
 
 #[derive(Debug, PartialEq, Eq, thiserror::Error)]
 #[error(
-    "`base` is `sha256:` and the 64 hexadecimal digits of the SHA-256 of the reference template, which {0:?} is not - `slipmesh-taloscfg template` prints the document with it"
+    "`base` is `sha256:` and the 64 hexadecimal digits of the SHA-256 of the reference template, which {0:?} is not - `slipmesh-talos template` prints the document with it"
 )]
 pub struct BaseError(String);
 

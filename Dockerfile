@@ -7,7 +7,7 @@ ARG TARGETARCH
 COPY target/${TARGETARCH}/release/mesh \
      target/${TARGETARCH}/release/router \
      target/${TARGETARCH}/release/firewall \
-     target/${TARGETARCH}/release/slipmesh-taloscfg \
+     target/${TARGETARCH}/release/slipmesh-talos \
      /usr/local/bin/
 COPY extension-services/mesh.yaml \
      extension-services/router.yaml \

@@ -7,17 +7,17 @@ The commands are in the README's [Development](../README.md#development) section
 - rustfmt with [`rustfmt.toml`](../rustfmt.toml): edition 2024, Unix newlines, field-init and `?`
   shorthand.
 - clippy with [`clippy.toml`](../clippy.toml), warnings denied, over every build: all features, and
-  the config-only one `taloscfg` uses.
+  the config-only one `slipmesh-talos` uses.
 - cargo-deny with [`deny.toml`](../deny.toml).
 - markdownlint with [`.markdownlint-cli2.jsonc`](../.markdownlint-cli2.jsonc).
 
 ## Layout
 
-- One crate per daemon (`mesh`, `router`, `firewall`) and one for the generator (`taloscfg`, binary
-  `slipmesh-taloscfg`), each a library and its binary. `common` holds what more than one crate
+- One crate per daemon (`mesh`, `router`, `firewall`) and one for the generator (`slipmesh-talos`),
+  each a library and its binary. `common` holds what more than one crate
   uses; links, routes, AmneziaWG and `nft` come from sliplib (`sliplib-net`, `sliplib-awg`).
 - `router` and `firewall` have a `runtime` feature, on by default, and `[workspace.dependencies]`
-  takes both with `default-features = false`: `taloscfg`, which needs the config types and the
+  takes both with `default-features = false`: `slipmesh-talos`, which needs the config types and the
   template checks, builds off Linux. `mesh` is netlink-only.
 - Tests sit in a `#[cfg(test)] mod tests` at the end of the file they test; tests that run a
   binary sit in its crate's `tests/`.

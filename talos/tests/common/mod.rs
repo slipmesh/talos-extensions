@@ -1,8 +1,8 @@
-//! What the tests of `slipmesh-taloscfg generate` share.
+//! What the tests of `slipmesh-talos generate` share.
 
 use sliplib_secrets::wireguard::PrivateKey;
+use slipmesh_talos::defaults::{Service, document};
 use std::process::Command;
-use taloscfg::defaults::{Service, document};
 
 /// Four nodes of `talos` and two links, `a`-`b` and `c`-`d`; the first loses data packets to its
 /// range of `h1` with `random_trailers` on. Both reference templates, for every node.
@@ -57,7 +57,7 @@ pub struct Run {
 
 /// `files` written by name into `dir`, all given to `--in`.
 pub fn generate(dir: &std::path::Path, files: &[(&str, &str)], args: &[&str]) -> Run {
-    let mut command = Command::new(env!("CARGO_BIN_EXE_slipmesh-taloscfg"));
+    let mut command = Command::new(env!("CARGO_BIN_EXE_slipmesh-talos"));
     command.arg("generate").args(args).arg("--in");
     for (name, text) in files {
         let path = dir.join(name);

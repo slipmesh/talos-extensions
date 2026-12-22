@@ -1,9 +1,9 @@
-//! What `slipmesh-taloscfg generate` warns about, run the way a caller runs it.
+//! What `slipmesh-talos generate` warns about, run the way a caller runs it.
 
 mod common;
 
 use common::{generate, network};
-use taloscfg::defaults::{Service, document};
+use slipmesh_talos::defaults::{Service, document};
 
 /// The lines `generate --check` writes to stderr for `node`, or for every node.
 fn warned(node: Option<&str>) -> Vec<String> {

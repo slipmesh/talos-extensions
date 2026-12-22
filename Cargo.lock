@@ -1228,6 +1228,30 @@ dependencies = [
 ]
 
 [[package]]
+name = "slipmesh-talos"
+version = "1.15.0-rc.0+sm.3"
+dependencies = [
+ "anstream",
+ "anstyle",
+ "anyhow",
+ "base16ct",
+ "clap",
+ "common",
+ "firewall",
+ "router",
+ "serde",
+ "sha2",
+ "similar",
+ "sliplib-config",
+ "sliplib-fs",
+ "sliplib-mesh",
+ "sliplib-secrets",
+ "sliplib-yaml",
+ "tempfile",
+ "thiserror",
+]
+
+[[package]]
 name = "smallvec"
 version = "1.16.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1275,30 +1299,6 @@ dependencies = [
  "proc-macro2",
  "quote",
  "unicode-ident",
-]
-
-[[package]]
-name = "taloscfg"
-version = "1.15.0-rc.0+sm.3"
-dependencies = [
- "anstream",
- "anstyle",
- "anyhow",
- "base16ct",
- "clap",
- "common",
- "firewall",
- "router",
- "serde",
- "sha2",
- "similar",
- "sliplib-config",
- "sliplib-fs",
- "sliplib-mesh",
- "sliplib-secrets",
- "sliplib-yaml",
- "tempfile",
- "thiserror",
 ]
 
 [[package]]

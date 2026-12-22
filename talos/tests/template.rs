@@ -1,10 +1,10 @@
-//! `slipmesh-taloscfg template`, run the way a caller runs it.
+//! `slipmesh-talos template`, run the way a caller runs it.
 
+use slipmesh_talos::defaults::{Service, document};
 use std::process::Command;
-use taloscfg::defaults::{Service, document};
 
 fn template(service: &str) -> std::process::Output {
-    Command::new(env!("CARGO_BIN_EXE_slipmesh-taloscfg"))
+    Command::new(env!("CARGO_BIN_EXE_slipmesh-talos"))
         .args(["template", service])
         .output()
         .unwrap()

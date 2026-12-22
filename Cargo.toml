@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["common", "mesh", "router", "firewall", "taloscfg"]
+members = ["common", "mesh", "router", "firewall", "talos"]
 
 [workspace.package]
 version = "1.15.0-rc.0+sm.3"
@@ -13,8 +13,8 @@ publish = false
 
 [workspace.dependencies]
 common = { path = "common" }
-# default-features = false: the netlink-backed halves are opt-in, so `taloscfg`, which needs the
-# config types and the template checks, builds off Linux. `router` and `firewall` turn them on
+# default-features = false: the netlink-backed halves are opt-in, so `slipmesh-talos`, which needs
+# the config types and the template checks, builds off Linux. `router` and `firewall` turn them on
 # through their `runtime` feature.
 router = { path = "router", default-features = false }
 firewall = { path = "firewall", default-features = false }

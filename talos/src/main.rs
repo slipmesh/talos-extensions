@@ -13,9 +13,9 @@ use anyhow::{Context, Result};
 use clap::{Parser, Subcommand};
 use sliplib_config::v2::{File, Platform};
 use sliplib_mesh::Mesh;
+use slipmesh_talos::documents::{TalosSettings, Template};
+use slipmesh_talos::{defaults, patch_file, patches};
 use std::path::{Path, PathBuf};
-use taloscfg::documents::{TalosSettings, Template};
-use taloscfg::{defaults, patch_file, patches};
 
 #[derive(Parser)]
 #[command(
@@ -216,8 +216,8 @@ fn diff_text(host: &str, before: &str, after: &str) -> Option<String> {
     if before == after {
         return None;
     }
-    let (before, after) = taloscfg::redact::mask_pair(before, after);
-    Some(taloscfg::text::unified_diff(
+    let (before, after) = slipmesh_talos::redact::mask_pair(before, after);
+    Some(slipmesh_talos::text::unified_diff(
         &before,
         &after,
         &format!("{host} (current)"),
