@@ -119,13 +119,7 @@ fn a_run_that_writes_or_shows_a_diff_warns_too_and_writes_what_it_would_without(
     );
     for node in ["a", "b", "c", "d"] {
         let patch = dir.path().join("patches").join(format!("{node}.yaml"));
-        assert!(
-            written
-                .stdout
-                .contains(&format!("wrote {}", patch.display())),
-            "{}",
-            written.stdout
-        );
+        assert!(patch.exists(), "{}", patch.display());
     }
     // What was written is what the file gives, warning or not: a diff shows nothing to change.
     let diffed = generate(dir.path(), &[("slipmesh.yaml", &text)], &["--diff"]);
@@ -137,9 +131,14 @@ fn a_run_that_writes_or_shows_a_diff_warns_too_and_writes_what_it_would_without(
     );
     for node in ["a", "b", "c", "d"] {
         assert!(
-            diffed.stdout.contains(&format!("{node}: no changes")),
+            diffed.stdout.lines().any(|line| line == format!("{node}:")),
             "{}",
             diffed.stdout
         );
     }
+    assert!(
+        !diffed.stdout.lines().any(|line| line.starts_with("@@")),
+        "{}",
+        diffed.stdout
+    );
 }

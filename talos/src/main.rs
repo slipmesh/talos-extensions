@@ -4,7 +4,7 @@
 //! `ExtensionServiceConfig` documents and routing rules. It only reads the files: what they lack is
 //! refused, with the command that writes it. A patch file is output only - nothing in it is read
 //! back.
-//! `--check`/`--diff` both stop short of writing; `--diff` also prints what would change.
+//! `--check` writes nothing; `--diff` prints what changes, and with `--check` what would.
 //!
 //! `validate`/`diff`/`apply` are deliberately not separate subcommands: `generate`'s own
 //! `--check`/`--diff` flags already cover them.
@@ -31,21 +31,22 @@ struct Cli {
 
 #[derive(Subcommand)]
 enum Command {
-    /// Compute and write `patches/<node>.yaml` for one or every node of `talos` in the files.
+    /// Compute and write `patches/<node>.yaml` for the nodes of `talos` in the files.
     Generate {
-        /// Only this node's patch file, instead of every node's; a node of `talos`. Only the
-        /// secrets this node's config needs have to be written in the files.
-        #[arg(long)]
-        node: Option<String>,
-        /// Validate only, don't write anything to disk.
-        #[arg(long)]
-        check: bool,
-        /// Validate and print a unified diff of what would change, don't write.
-        #[arg(long)]
-        diff: bool,
-        /// The files of slipmesh.yaml; may be repeated.
+        /// The files of slipmesh.yaml as plain text, laid over each other; may be repeated. A
+        /// wrapper that decrypts them passes their paths here.
         #[arg(long = "in", num_args = 1.., required = true)]
         inputs: Vec<PathBuf>,
+        /// A node to generate the patch file of, of `talos`; may be repeated. Without one, every
+        /// node of `talos`. Only the secrets these nodes' configs need have to be in the files.
+        #[arg(long = "node")]
+        nodes: Vec<String>,
+        /// Write nothing.
+        #[arg(long)]
+        check: bool,
+        /// Print what changes, secrets hidden; with --check, what would.
+        #[arg(long)]
+        diff: bool,
         #[arg(long, default_value = "patches")]
         patches_dir: PathBuf,
     },
@@ -57,12 +58,12 @@ fn main() -> Result<()> {
     let cli = Cli::parse();
     match cli.command {
         Command::Generate {
-            node,
+            inputs,
+            nodes,
             check,
             diff,
-            inputs,
             patches_dir,
-        } => generate(node.as_deref(), check, diff, &inputs, &patches_dir),
+        } => generate(&nodes, check, diff, &inputs, &patches_dir),
         Command::Template { daemon } => {
             print!("{}", defaults::document(daemon));
             Ok(())
@@ -120,7 +121,7 @@ struct HostFile {
 }
 
 fn generate(
-    node: Option<&str>,
+    nodes: &[String],
     check: bool,
     diff: bool,
     inputs: &[PathBuf],
@@ -129,19 +130,8 @@ fn generate(
     let files = read_slipmesh(inputs)?;
     let network = Mesh::of(&files)?;
     let settings = TalosSettings::of(&files)?;
-    if let Some(n) = node {
-        network.node_on(n, Platform::Talos)?;
-    }
-    let targets: Vec<&str> = match node {
-        Some(n) => vec![n],
-        None => network
-            .network()
-            .nodes
-            .iter()
-            .filter(|(_, node)| node.platform == Platform::Talos)
-            .map(|(name, _)| name.as_str())
-            .collect(),
-    };
+    let targets = network.nodes_on(nodes, Platform::Talos)?;
+    let targets: Vec<&str> = targets.iter().map(String::as_str).collect();
 
     // Every host is rendered and validated before anything is written, so a host that fails
     // leaves the patch files as they were rather than half of them new.
@@ -159,25 +149,19 @@ fn generate(
         eprintln!("warning: {warning}");
     }
 
-    for host in &hosts {
-        if diff {
-            print_diff(&host.host, &host.before, &host.after);
-        } else if check {
-            println!("{}: ok", host.host);
+    if diff {
+        for host in &hosts {
+            sliplib_tool::print_diff(shown(&host.host, &host.before, &host.after));
         }
     }
-    if check || diff {
+    if check {
         return Ok(());
     }
 
     std::fs::create_dir_all(patches_dir)
         .with_context(|| format!("creating {}", patches_dir.display()))?;
     for host in &hosts {
-        if sliplib_fs::write_if_changed(&host.path, &host.after)? {
-            println!("wrote {}", host.path.display());
-        } else {
-            println!("{}: no changes", host.host);
-        }
+        sliplib_fs::write_if_changed(&host.path, &host.after)?;
     }
     Ok(())
 }
@@ -225,26 +209,16 @@ fn diff_text(host: &str, before: &str, after: &str) -> Option<String> {
     ))
 }
 
-/// Prints `diff_text` in colour where the output takes it - `anstream` leaves the colour out when
-/// stdout is not a terminal or `NO_COLOR` is set.
-fn print_diff(host: &str, before: &str, after: &str) {
-    let Some(text) = diff_text(host, before, after) else {
-        println!("{host}: no changes");
-        return;
-    };
-    for line in text.lines() {
-        let style = style_of(line);
-        anstream::println!("{style}{line}{style:#}");
-    }
-}
-
-fn style_of(line: &str) -> anstyle::Style {
-    match line.as_bytes().first() {
-        Some(b'-') => anstyle::AnsiColor::Red.on_default(),
-        Some(b'+') => anstyle::AnsiColor::Green.on_default(),
-        Some(b'@') => anstyle::AnsiColor::Cyan.on_default(),
-        _ => anstyle::Style::new(),
-    }
+/// A host's diff under a line that names it; only that line when nothing would change.
+fn shown(host: &str, before: &str, after: &str) -> Vec<String> {
+    std::iter::once(format!("{host}:"))
+        .chain(
+            diff_text(host, before, after)
+                .iter()
+                .flat_map(|text| text.lines())
+                .map(str::to_owned),
+        )
+        .collect()
 }
 
 #[cfg(test)]
@@ -252,16 +226,6 @@ mod tests {
     use super::*;
     use sliplib_secrets::wireguard::PrivateKey;
     use std::sync::LazyLock;
-
-    #[test]
-    fn a_diff_line_is_coloured_by_its_first_character() {
-        use anstyle::{AnsiColor, Style};
-        assert_eq!(style_of("-  mtu: 1400"), AnsiColor::Red.on_default());
-        assert_eq!(style_of("+  mtu: 1420"), AnsiColor::Green.on_default());
-        assert_eq!(style_of("@@ -1,3 +1,3 @@"), AnsiColor::Cyan.on_default());
-        assert_eq!(style_of("   mtu: 1400"), Style::new());
-        assert_eq!(style_of(""), Style::new());
-    }
 
     #[test]
     fn a_diff_shows_that_a_key_changed_and_never_a_key() {
@@ -352,9 +316,10 @@ installer:
     }
 
     impl Paths {
-        fn generate(&self, node: Option<&str>, check: bool, diff: bool) -> Result<()> {
+        fn generate(&self, nodes: &[&str], check: bool, diff: bool) -> Result<()> {
+            let nodes: Vec<String> = nodes.iter().map(|n| (*n).to_owned()).collect();
             generate(
-                node,
+                &nodes,
                 check,
                 diff,
                 std::slice::from_ref(&self.config),
@@ -408,7 +373,7 @@ installer:
         setup_from(&SLIPMESH, extra_documents)
     }
 
-    const MODES: [(bool, bool); 3] = [(false, false), (true, false), (false, true)];
+    const MODES: [(bool, bool); 4] = [(false, false), (true, false), (false, true), (true, true)];
 
     #[test]
     fn a_refused_file_is_refused_in_every_mode_naming_what_cures_it_and_nothing_is_written() {
@@ -475,7 +440,7 @@ installer:
         for (paths, node, named, also) in cases {
             let before = paths.snapshot();
             for (check, diff) in MODES {
-                let err = paths.generate(node, check, diff).unwrap_err();
+                let err = paths.generate(node.as_slice(), check, diff).unwrap_err();
                 let shown = format!("{err:#}");
                 assert!(shown.contains(&named), "{named}: {shown}");
                 match also {
@@ -503,10 +468,10 @@ installer:
         let paths = setup("");
         let err = format!(
             "{:#}",
-            paths.generate(Some("router1"), true, false).unwrap_err()
+            paths.generate(&["router1"], true, false).unwrap_err()
         );
         assert!(err.contains("router1") && err.contains("routeros"), "{err}");
-        paths.generate(None, false, false).unwrap();
+        paths.generate(&[], false, false).unwrap();
         assert!(paths.patch("a").is_some());
         assert!(paths.patch("router1").is_none());
     }
@@ -514,7 +479,7 @@ installer:
     #[test]
     fn files_without_a_template_document_give_every_host_its_patch_file() {
         let paths = holding(&SLIPMESH);
-        paths.generate(None, false, false).unwrap();
+        paths.generate(&[], false, false).unwrap();
         for host in ["a", "b", "c", "d"] {
             assert!(paths.patch(host).is_some(), "{host}");
         }
@@ -522,9 +487,9 @@ installer:
 
     #[test]
     fn a_dry_run_writes_no_patch_file() {
-        for (check, diff) in [(true, false), (false, true)] {
+        for (check, diff) in [(true, false), (true, true)] {
             let paths = setup("");
-            paths.generate(None, check, diff).unwrap();
+            paths.generate(&[], check, diff).unwrap();
             assert!(!paths.patches.exists());
         }
     }
@@ -532,9 +497,81 @@ installer:
     #[test]
     fn a_run_for_one_host_writes_that_hosts_file_only() {
         let paths = setup("");
-        paths.generate(Some("a"), false, false).unwrap();
+        paths.generate(&["a"], false, false).unwrap();
         assert!(paths.patch("a").is_some());
         assert!(paths.patch("b").is_none());
+    }
+
+    #[test]
+    fn generate_takes_several_nodes_and_check_with_diff() {
+        use clap::CommandFactory;
+        Cli::command().debug_assert();
+        let cli = Cli::try_parse_from([
+            "slipmesh-talos",
+            "generate",
+            "--in",
+            "a.yaml",
+            "b.yaml",
+            "--node",
+            "a",
+            "--node",
+            "b",
+            "--check",
+            "--diff",
+        ])
+        .unwrap();
+        let Command::Generate {
+            inputs,
+            nodes,
+            check,
+            diff,
+            ..
+        } = cli.command
+        else {
+            panic!("not generate");
+        };
+        assert_eq!(inputs, [PathBuf::from("a.yaml"), PathBuf::from("b.yaml")]);
+        assert_eq!(nodes, ["a", "b"]);
+        assert!(check && diff);
+    }
+
+    #[test]
+    fn a_run_for_several_nodes_writes_those_nodes_files_only() {
+        let paths = setup("");
+        paths.generate(&["a", "c"], false, false).unwrap();
+        assert!(paths.patch("a").is_some() && paths.patch("c").is_some());
+        assert!(paths.patch("b").is_none() && paths.patch("d").is_none());
+    }
+
+    #[test]
+    fn a_node_of_another_platform_among_several_is_refused_by_name_and_nothing_is_written() {
+        let paths = setup("");
+        let err = format!(
+            "{:#}",
+            paths.generate(&["a", "router1"], false, false).unwrap_err()
+        );
+        assert!(err.contains("router1") && err.contains("routeros"), "{err}");
+        assert!(paths.patch("a").is_none());
+    }
+
+    #[test]
+    fn a_diff_without_check_writes_what_it_shows() {
+        let paths = setup("");
+        paths.generate(&[], false, true).unwrap();
+        for host in ["a", "b", "c", "d"] {
+            assert!(paths.patch(host).is_some(), "{host}");
+        }
+    }
+
+    #[test]
+    fn a_nodes_diff_is_shown_under_its_name_and_an_unchanged_node_by_its_name_alone() {
+        let lines = shown("node-a", "mtu: 1400\n", "mtu: 1420\n");
+        assert_eq!(lines[0], "node-a:");
+        assert!(
+            lines.iter().any(|l| l == "-mtu: 1400") && lines.iter().any(|l| l == "+mtu: 1420"),
+            "{lines:?}"
+        );
+        assert_eq!(shown("node-a", "same\n", "same\n"), ["node-a:"]);
     }
 
     #[test]
@@ -544,7 +581,7 @@ installer:
              sha256:0000000000000000000000000000000000000000000000000000000000000000\ncontent: |\n  \
              table inet t { {{ bogus }} }\n",
         );
-        let err = paths.generate(None, false, false).unwrap_err();
+        let err = paths.generate(&[], false, false).unwrap_err();
         assert!(format!("{err:#}").contains("\"d\""), "{err:#}");
         for host in ["a", "b", "c", "d", "router1"] {
             assert!(paths.patch(host).is_none(), "{host} was written");

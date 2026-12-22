@@ -1217,6 +1217,22 @@ dependencies = [
 ]
 
 [[package]]
+name = "sliplib-tool"
+version = "0.42.1"
+source = "git+https://github.com/slipmesh/sliplib?tag=v0.42.1#16db3a40c94f9e07c39d202f9969e299d08f3383"
+dependencies = [
+ "anstream",
+ "anstyle",
+ "anyhow",
+ "clap",
+ "sliplib-config",
+ "sliplib-mesh",
+ "sliplib-runtime",
+ "thiserror",
+ "tracing",
+]
+
+[[package]]
 name = "sliplib-yaml"
 version = "0.42.1"
 source = "git+https://github.com/slipmesh/sliplib?tag=v0.42.1#16db3a40c94f9e07c39d202f9969e299d08f3383"
@@ -1231,8 +1247,6 @@ dependencies = [
 name = "slipmesh-talos"
 version = "1.15.0-rc.0+sm.3"
 dependencies = [
- "anstream",
- "anstyle",
  "anyhow",
  "base16ct",
  "clap",
@@ -1246,6 +1260,7 @@ dependencies = [
  "sliplib-fs",
  "sliplib-mesh",
  "sliplib-secrets",
+ "sliplib-tool",
  "sliplib-yaml",
  "tempfile",
  "thiserror",
