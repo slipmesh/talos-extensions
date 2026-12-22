@@ -339,9 +339,8 @@ The packaging of `nft` is in talos-installer's
 
 ## `slipmesh-talos`: the files of one network, every node's patch
 
-`slipmesh-talos` is the only crate here that doesn't run on a node. Install it with
-`cargo install --path talos`. It reads the files of `slipmesh.yaml` given with `--in`, which
-takes several values and may be repeated, in [format
+`slipmesh-talos` is the only crate here that doesn't run on a node. It reads the files of
+`slipmesh.yaml` given with `--in`, which takes several values and may be repeated, in [format
 version 2](https://github.com/slipmesh/sliplib/blob/main/docs/slipmesh-yaml.md), laid over each
 other as [several files](https://github.com/slipmesh/sliplib/blob/main/docs/slipmesh-yaml.md#several-files)
 are. It writes `patches/<node>.yaml` for every node of `platform: talos`, each holding the node's
@@ -352,9 +351,27 @@ patch.
 
 It only reads `slipmesh.yaml`. What writes into the file - its keys, its obfuscation,
 `mesh.interface_prefix` - is [`slipmesh`](https://github.com/slipmesh/sliplib#slipmesh), installed
-from the release assets of its repository or with `cargo install` from a checkout of it. Where the
-file lacks something `generate` needs, the refusal names the `slipmesh` command that writes it. A
-file of another format version is refused, naming its version.
+as [its README](https://github.com/slipmesh/sliplib#installing) says. Where the file lacks
+something `generate` needs, the refusal names the `slipmesh` command that writes it. A file of
+another format version is refused, naming its version.
+
+### Installing
+
+A release carries the tool built for Linux, statically linked, as `slipmesh-talos-linux-amd64` and
+`slipmesh-talos-linux-arm64`, with their checksums in `SHA256SUMS`:
+
+```bash
+gh release download <tag> --repo slipmesh/talos-extensions --pattern slipmesh-talos-linux-amd64 --pattern SHA256SUMS
+sha256sum --check --ignore-missing SHA256SUMS
+install -D -m 0755 slipmesh-talos-linux-amd64 "$HOME/.local/bin/slipmesh-talos"
+```
+
+On arm64, `arm64` takes the place of `amd64`; the tags are listed on the Releases page. To build
+the tool for the host instead:
+
+```bash
+cargo install --locked --git https://github.com/slipmesh/talos-extensions --tag <tag> slipmesh-talos
+```
 
 ### What it reads of `slipmesh.yaml`
 
