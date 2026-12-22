@@ -8,7 +8,6 @@
 use anyhow::{Context, Result};
 use clap::{CommandFactory, FromArgMatches, Parser, Subcommand};
 use sliplib_config::v2::{File, Platform};
-use sliplib_mesh::render::node_configs;
 use sliplib_secrets::mask::Masker;
 use sliplib_tool::{Converged, Counts, Planned, Run, Spec, Tool};
 use slipmesh_talos::documents::{TalosSettings, Template};
@@ -96,24 +95,16 @@ impl Tool for Talos {
         settings: &TalosSettings,
         node: &str,
     ) -> Result<Planned<Self::Write>> {
-        let configs = node_configs(run.mesh, node)?;
-        let secrets: Vec<String> = configs
-            .awg
-            .secrets()
-            .into_iter()
-            .map(str::to_owned)
-            .collect();
         // One line: a refusal's causes read as one sentence.
-        let after = patch_file::render(run.files, run.mesh, settings, node, configs).map_err(
-            |refusal| anyhow::anyhow!(Masker::new(&secrets).mask(&format!("{refusal:#}"))),
-        )?;
+        let after = patch_file::render(run.files, run.mesh, settings, node)
+            .map_err(|refusal| anyhow::anyhow!("{refusal:#}"))?;
         let path = self.patches.join(format!("{node}.yaml"));
         // A missing file is the from-scratch case; anything else must not read as "there was
         // nothing here", or the diff would show a whole file where one line changed.
         let before = sliplib_fs::read_or_empty(&path)?;
         Ok(Planned {
             converged: Converged {
-                diff_lines: diff_lines(node, &before, &after, &secrets),
+                diff_lines: diff_lines(node, &before, &after),
                 counts: counts_of(&before, &after),
             },
             write: (path, after),
@@ -167,15 +158,14 @@ fn base_warnings(files: &File, targets: &[&str]) -> Result<Vec<String>> {
     Ok(warnings)
 }
 
-/// A unified diff of one host's patch file with `secrets` and every value under a secret field of
-/// either side masked, `None` when nothing would change. A file whose only change is a secret still
-/// has a diff: the masked line says it changed.
-fn diff_text(host: &str, before: &str, after: &str, secrets: &[String]) -> Option<String> {
+/// A unified diff of one host's patch file with every value under a secret field of either side
+/// masked wherever it stands, `None` when nothing would change. A file whose only change is a secret
+/// still has a diff: the masked line says it changed.
+fn diff_text(host: &str, before: &str, after: &str) -> Option<String> {
     if before == after {
         return None;
     }
-    let written = [before, after].into_iter().flat_map(secret_field_values);
-    let masker = Masker::new(secrets.iter().map(String::as_str).chain(written));
+    let masker = Masker::new([before, after].into_iter().flat_map(secret_field_values));
     let (before, after) = masker.mask_pair(before, after);
     Some(slipmesh_talos::text::unified_diff(
         &before,
@@ -185,20 +175,30 @@ fn diff_text(host: &str, before: &str, after: &str, secrets: &[String]) -> Optio
     ))
 }
 
-/// The value of every line of `text` that sets a secret field: a key rotated out of the files is
-/// known only from the patch file still holding it, and a password only from its `patch` document.
+/// The value of every line of `text` that sets a secret field to a plain or quoted scalar: a key
+/// rotated out of the files is known only from the patch file still holding it, and a password only
+/// from its `patch` document. A block scalar's indicator is no value, and an empty or blank one
+/// would match everywhere.
 fn secret_field_values(text: &str) -> impl Iterator<Item = &str> {
     text.lines().filter_map(|line| {
         let (field, value) = line.trim_start_matches([' ', '-']).split_once(':')?;
-        let value = value.trim().trim_matches(['\'', '"']);
-        let secret = ["private_key", "header_protection_key", "password"].contains(&field.trim());
-        (secret && !value.is_empty()).then_some(value)
+        if !["private_key", "header_protection_key", "password"].contains(&field.trim()) {
+            return None;
+        }
+        let value = value.trim_start();
+        let value = match value.chars().next()? {
+            '|' | '>' => return None,
+            quote @ ('"' | '\'') => value[1..].split(quote).next()?,
+            _ => value.split(" #").next()?,
+        };
+        let value = value.trim();
+        (!value.is_empty()).then_some(value)
     })
 }
 
 /// The lines of `diff_text`, none when nothing would change.
-fn diff_lines(host: &str, before: &str, after: &str, secrets: &[String]) -> Vec<String> {
-    diff_text(host, before, after, secrets)
+fn diff_lines(host: &str, before: &str, after: &str) -> Vec<String> {
+    diff_text(host, before, after)
         .iter()
         .flat_map(|text| text.lines())
         .map(str::to_owned)
@@ -231,7 +231,7 @@ mod tests {
             format!("- name: mesh-b\n  private_key: {old}\n- name: rw-a\n  private_key: {kept}\n");
         let after =
             format!("- name: mesh-b\n  private_key: {new}\n- name: rw-a\n  private_key: {kept}\n");
-        let text = diff_text("node-a", &before, &after, &[]).unwrap();
+        let text = diff_text("node-a", &before, &after).unwrap();
         for key in [old, new, kept] {
             assert!(!text.contains(key), "{text}");
         }
@@ -241,44 +241,23 @@ mod tests {
     }
 
     #[test]
-    fn a_key_the_tool_knows_or_a_patch_file_held_reaches_no_diff_under_any_field() {
-        let paths = setup("");
-        let old = key();
-        std::fs::create_dir_all(&paths.patches).unwrap();
-        std::fs::write(
-            paths.patches.join("a.yaml"),
-            format!("private_key: {old}\nnote: {}\n", *KEY_OF_A),
-        )
-        .unwrap();
-        let targets = sliplib_tool::Targets {
-            inputs: vec![paths.config.clone()],
-            nodes: Vec::new(),
-            check: true,
-            diff: true,
-            user: None,
-        };
-        let files = File::open(&targets.inputs).unwrap();
-        let mesh = sliplib_mesh::network::Mesh::of(&files).unwrap();
-        let run = Run {
-            targets: &targets,
-            files: &files,
-            mesh: &mesh,
-            nodes: &["a".to_owned()],
-        };
-        let talos = Talos {
-            patches: paths.patches.clone(),
-        };
-        let settings = talos.prepare(&run).unwrap();
-        let diff = talos
-            .plan(&run, &settings, "a")
-            .unwrap()
-            .converged
-            .diff_lines
-            .join("\n");
-        assert!(diff.contains("-note: <redacted>"), "{diff}");
-        for secret in [KEY_OF_A.as_str(), &old] {
-            assert!(!diff.contains(secret), "{diff}");
+    fn a_key_a_patch_file_held_is_masked_under_any_field() {
+        let (old, new) = (key(), key());
+        let before = format!("private_key: '{old}'\nnote: {old}\n");
+        let after = format!("private_key: {new}\nnote: {old}\n");
+        let text = diff_text("node-a", &before, &after).unwrap();
+        assert!(text.contains(" note: <redacted>\n"), "{text}");
+        for secret in [&old, &new] {
+            assert!(!text.contains(secret.as_str()), "{text}");
         }
+    }
+
+    #[test]
+    fn a_block_scalar_under_a_secret_field_masks_nothing_else() {
+        let before = "content: |\n  a\nprivate_key: |\n  b\n";
+        let after = "content: |\n  c\nprivate_key: |\n  b\n";
+        let text = diff_text("node-a", before, after).unwrap();
+        assert!(text.contains(" content: |\n"), "{text}");
     }
 
     /// The obfuscation of `a-b`, every field `slipmesh mint` writes.
@@ -558,15 +537,12 @@ installer:
 
     #[test]
     fn a_changed_patch_file_has_diff_lines_and_an_unchanged_one_none() {
-        let lines = diff_lines("node-a", "mtu: 1400\n", "mtu: 1420\n", &[]);
+        let lines = diff_lines("node-a", "mtu: 1400\n", "mtu: 1420\n");
         assert!(
             lines.iter().any(|l| l == "-mtu: 1400") && lines.iter().any(|l| l == "+mtu: 1420"),
             "{lines:?}"
         );
-        assert_eq!(
-            diff_lines("node-a", "same\n", "same\n", &[]),
-            [] as [String; 0]
-        );
+        assert_eq!(diff_lines("node-a", "same\n", "same\n"), [] as [String; 0]);
     }
 
     #[test]

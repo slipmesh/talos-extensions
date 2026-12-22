@@ -526,11 +526,10 @@ a `<node>:` line to stdout, and with `--check` what would change. A run logs to 
 `converge complete` line for each node: `added=1` for a new patch file, `updated=1` for a changed
 one. A failure is one `slipmesh-talos failed` line there with every cause and exit code 1.
 
-`--diff` and a refusal print every key of the node's links, and every value of a `private_key`,
-`header_protection_key` or `password` line in the current or the generated patch file, as
-`<redacted>` wherever it stands, under any field: on both sides of a diff as `<redacted>`, and
-where it changed as `<redacted, old>` and `<redacted, new>`. Any other value, a `vars` one
-included, is printed as written.
+`--diff` masks the value of every `private_key`, `header_protection_key` or `password` line in the
+current or the generated patch file wherever it stands, under any field: as `<redacted>` where it
+is on both sides, and as `<redacted, old>` or `<redacted, new>` where it is on one. Any other
+value, a `vars` one included, is printed as written.
 
 In every mode a run prints a `warning:` line on standard error for each way a link of the nodes it
 was asked for loses data packets it should deliver, and for each template whose `base` is not the
