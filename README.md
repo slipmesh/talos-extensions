@@ -9,7 +9,7 @@ their config.
 | `mesh` | `mesh` | on the node, as `ext-mesh` | brings up AmneziaWG interfaces and peers over netlink |
 | `router` | `router` | on the node, as `ext-router` | renders BIRD config (OSPFv3 + iBGP), supervises `bird` |
 | `firewall` | `firewall` | on the node, as `ext-firewall` | applies an nftables ruleset and keeps it applied |
-| `taloscfg` | `slipmesh-taloscfg` | on your workstation | renders every `talos` node's patch from the files of `slipmesh.yaml` |
+| `slipmesh-talos` | `slipmesh-talos` | on your workstation | renders every `talos` node's patch from the files of `slipmesh.yaml` |
 | `common` | — | — | the daemons' config files and template loading |
 
 This repository produces plain binaries and nothing else. They ship in the
@@ -91,7 +91,7 @@ needed. The same applies to `header_protection_key`.
 A peer with an `endpoint` is one this node dials, and after a time of silence it is sent a packet,
 so that a NAT on the way keeps the tunnel's mapping. `persistent_keepalive` on the peer sets that
 time in seconds: a number, or a range `lo-hi` that starts at 1 or above, from which the kernel
-module draws at every timer; `0`, or leaving it out, sends none. `taloscfg` writes one for every
+module draws at every timer; `0`, or leaving it out, sends none. `slipmesh-talos` writes one for every
 peer with an `endpoint`, and none for a peer without one, which is only waited for.
 
 **Every AmneziaWG obfuscation parameter is exposed**, through 3.1. See
@@ -102,7 +102,7 @@ interface, so a key removed from the config stays in force until the interface i
 the next boot; until then a config that drops the key and takes any of `s1`..`s4` below 12 is
 refused by the module on every start. `mesh` refuses an interface whose obfuscation the module would
 refuse (`sliplib_config::Obfuscation::validate`) without touching it, brings up the others, then
-exits and is restarted, so metrics wait until the config is fixed. `taloscfg`
+exits and is restarted, so metrics wait until the config is fixed. `slipmesh-talos`
 refuses to render it.
 
 `h1`..`h4` and the six values `content_padding_addition`, `rekey_after_time`, `rekey_timeout`,
@@ -134,7 +134,7 @@ another prefix is someone else's on the node, and `mesh` leaves it alone.
 ### Metrics
 
 With a `metrics` section in the config, `mesh` serves `GET /metrics` on that address; without one it
-opens nothing. `taloscfg` (below) renders the section from the `talos` `platform` document's
+opens nothing. `slipmesh-talos` (below) renders the section from the `talos` `platform` document's
 `metrics.mesh.port`, binding it to the node's own v4 mesh loopback - the address kubelet reports as
 `InternalIP`, so Prometheus reaches it through node discovery plus a port relabel. That address
 belongs to `ext-router`, so until it appears the scrape fails.
@@ -337,10 +337,10 @@ The packaging of `nft` is in talos-installer's
 
 ---
 
-## `taloscfg`: the files of one network, every node's patch
+## `slipmesh-talos`: the files of one network, every node's patch
 
-`slipmesh-taloscfg` is the only crate here that doesn't run on a node. Install it with
-`cargo install --path taloscfg`. It reads the files of `slipmesh.yaml` given with `--in`, which
+`slipmesh-talos` is the only crate here that doesn't run on a node. Install it with
+`cargo install --path talos`. It reads the files of `slipmesh.yaml` given with `--in`, which
 takes several values and may be repeated, in [format
 version 2](https://github.com/slipmesh/sliplib/blob/main/docs/slipmesh-yaml.md), laid over each
 other as [several files](https://github.com/slipmesh/sliplib/blob/main/docs/slipmesh-yaml.md#several-files)
@@ -405,7 +405,7 @@ the generator writes.
 The `router` document carries the node's router template as `/etc/talos-extensions/router.conf.j2`,
 and the `firewall` document the firewall template as `/etc/talos-extensions/firewall.conf.j2`. A
 node gets the last by rank of the `template` documents of a daemon that reach it, or, where none
-does, that daemon's reference template of the `slipmesh-taloscfg` release that runs `generate`. A
+does, that daemon's reference template of the `slipmesh-talos` release that runs `generate`. A
 daemon on the node takes the file it is given and has no template of its own. The template a node
 gets, the reference included, is checked as that daemon will check it and rendered with the node's
 values, so one that would fail on a node fails `generate` instead. A template overridden on every
@@ -421,13 +421,13 @@ prints the `template` document that gives every node of `talos` a daemon's refer
 `base` included, to add to the file and edit there:
 
 ```sh
-slipmesh-taloscfg template router    # or: firewall
+slipmesh-talos template router    # or: firewall
 ```
 
 It prints the document alone, without a leading `---`:
 
 ```sh
-{ echo ---; slipmesh-taloscfg template firewall; } >> slipmesh.yaml
+{ echo ---; slipmesh-talos template firewall; } >> slipmesh.yaml
 ```
 
 A template whose `base` is not the hash of its daemon's current reference is warned about, with
@@ -495,15 +495,19 @@ missing. So `slipmesh.yaml` holds private keys in the clear, as the patch files 
 keep it where those are kept.
 
 ```sh
-slipmesh-taloscfg generate --in mesh.yaml secrets.yaml talos.yaml # every node of talos, into ./patches
-slipmesh-taloscfg generate --in cfg/*.yaml --node node-a --diff   # one node, print what would change, write nothing
-slipmesh-taloscfg generate --in cfg/*.yaml --check                # validate only
+slipmesh-talos generate --in mesh.yaml secrets.yaml talos.yaml              # every node of talos, into ./patches
+slipmesh-talos generate --in cfg/*.yaml --node node-a --node node-b --diff  # two nodes, writes and prints what changed
+slipmesh-talos generate --in cfg/*.yaml --check --diff                      # print what would change, write nothing
 ```
 
-Every run renders and validates every node it was asked for before it writes any patch file, and
-none writes `slipmesh.yaml`. With `--node`, only the secrets that node's config needs have to be
-there: its own key, and for each of its links the peer's key and the link's obfuscation. `--check`
-and `--diff` write no patch file either.
+The patch files go to `patches/` in the working directory. `--node` may be repeated; without it,
+every node of `talos`. Every run renders and validates every node it was asked for before it
+writes any patch file, and none writes `slipmesh.yaml`. With `--node`, only the secrets those
+nodes' configs need have to be there: each one's own key, and for each of its links the peer's key
+and the link's obfuscation. `--check` writes no patch file; `--diff` prints each node's diff under
+a `<node>:` line to stdout, and with `--check` what would change. A run logs to stderr a
+`converge complete` line for each node: `added=1` for a new patch file, `updated=1` for a changed
+one. A failure is one `slipmesh-talos failed` line there with every cause and exit code 1.
 
 `--diff` prints the value of every `private_key`, `header_protection_key` and `password` line, at
 any depth, as `<redacted>` when it is the same on both sides and as `<redacted, old>` and
@@ -525,8 +529,8 @@ sudo modprobe dummy
 BIRD=$PWD/bird cargo test --tests --config "target.'cfg(target_os = \"linux\")'.runner = 'unshare -r'" -- --ignored
 cargo fmt --all -- --check
 cargo clippy --all-targets --all-features -- -D warnings
-# the build taloscfg uses: features unify across the workspace, so only these packages alone show it
-cargo clippy -p common -p router -p firewall -p taloscfg --all-targets --no-default-features -- -D warnings
+# the build slipmesh-talos uses: features unify across the workspace, so only these packages alone show it
+cargo clippy -p common -p router -p firewall -p slipmesh-talos --all-targets --no-default-features -- -D warnings
 cargo deny --locked check licenses bans sources
 ```
 

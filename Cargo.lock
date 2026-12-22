@@ -703,8 +703,8 @@ dependencies = [
 
 [[package]]
 name = "netlink-packet-amneziawg"
-version = "0.2.0"
-source = "git+https://github.com/slipmesh/netlink-packet-amneziawg?tag=v0.2.0#06fec8b92db8faabfefce48f4069266f0aa04e50"
+version = "0.2.1"
+source = "git+https://github.com/slipmesh/netlink-packet-amneziawg?tag=v0.2.1#5476810b1bd145f7468d105adc409b70130d9daf"
 dependencies = [
  "netlink-packet-core",
  "netlink-packet-generic",
@@ -1122,8 +1122,8 @@ checksum = "0c790de23124f9ab44544d7ac05d60440adc586479ce501c1d6d7da3cd8c9cf5"
 
 [[package]]
 name = "sliplib-awg"
-version = "0.42.1"
-source = "git+https://github.com/slipmesh/sliplib?tag=v0.42.1#16db3a40c94f9e07c39d202f9969e299d08f3383"
+version = "0.43.0"
+source = "git+https://github.com/slipmesh/sliplib?tag=v0.43.0#79ec42d25c06bcee0a0161c77fca4bc2a389d883"
 dependencies = [
  "futures",
  "genetlink",
@@ -1140,8 +1140,8 @@ dependencies = [
 
 [[package]]
 name = "sliplib-config"
-version = "0.42.1"
-source = "git+https://github.com/slipmesh/sliplib?tag=v0.42.1#16db3a40c94f9e07c39d202f9969e299d08f3383"
+version = "0.43.0"
+source = "git+https://github.com/slipmesh/sliplib?tag=v0.43.0#79ec42d25c06bcee0a0161c77fca4bc2a389d883"
 dependencies = [
  "indexmap",
  "serde",
@@ -1153,8 +1153,8 @@ dependencies = [
 
 [[package]]
 name = "sliplib-fs"
-version = "0.42.1"
-source = "git+https://github.com/slipmesh/sliplib?tag=v0.42.1#16db3a40c94f9e07c39d202f9969e299d08f3383"
+version = "0.43.0"
+source = "git+https://github.com/slipmesh/sliplib?tag=v0.43.0#79ec42d25c06bcee0a0161c77fca4bc2a389d883"
 dependencies = [
  "atomic-write-file",
  "thiserror",
@@ -1162,8 +1162,8 @@ dependencies = [
 
 [[package]]
 name = "sliplib-mesh"
-version = "0.42.1"
-source = "git+https://github.com/slipmesh/sliplib?tag=v0.42.1#16db3a40c94f9e07c39d202f9969e299d08f3383"
+version = "0.43.0"
+source = "git+https://github.com/slipmesh/sliplib?tag=v0.43.0#79ec42d25c06bcee0a0161c77fca4bc2a389d883"
 dependencies = [
  "sliplib-config",
  "sliplib-net",
@@ -1173,8 +1173,8 @@ dependencies = [
 
 [[package]]
 name = "sliplib-net"
-version = "0.42.1"
-source = "git+https://github.com/slipmesh/sliplib?tag=v0.42.1#16db3a40c94f9e07c39d202f9969e299d08f3383"
+version = "0.43.0"
+source = "git+https://github.com/slipmesh/sliplib?tag=v0.43.0#79ec42d25c06bcee0a0161c77fca4bc2a389d883"
 dependencies = [
  "futures",
  "ipnet",
@@ -1186,8 +1186,8 @@ dependencies = [
 
 [[package]]
 name = "sliplib-runtime"
-version = "0.42.1"
-source = "git+https://github.com/slipmesh/sliplib?tag=v0.42.1#16db3a40c94f9e07c39d202f9969e299d08f3383"
+version = "0.43.0"
+source = "git+https://github.com/slipmesh/sliplib?tag=v0.43.0#79ec42d25c06bcee0a0161c77fca4bc2a389d883"
 dependencies = [
  "bytes",
  "http-body-util",
@@ -1205,8 +1205,8 @@ dependencies = [
 
 [[package]]
 name = "sliplib-secrets"
-version = "0.42.1"
-source = "git+https://github.com/slipmesh/sliplib?tag=v0.42.1#16db3a40c94f9e07c39d202f9969e299d08f3383"
+version = "0.43.0"
+source = "git+https://github.com/slipmesh/sliplib?tag=v0.43.0#79ec42d25c06bcee0a0161c77fca4bc2a389d883"
 dependencies = [
  "aho-corasick",
  "base64",
@@ -1217,14 +1217,54 @@ dependencies = [
 ]
 
 [[package]]
+name = "sliplib-tool"
+version = "0.43.0"
+source = "git+https://github.com/slipmesh/sliplib?tag=v0.43.0#79ec42d25c06bcee0a0161c77fca4bc2a389d883"
+dependencies = [
+ "anstream",
+ "anstyle",
+ "anyhow",
+ "clap",
+ "sliplib-config",
+ "sliplib-mesh",
+ "sliplib-runtime",
+ "thiserror",
+ "tracing",
+]
+
+[[package]]
 name = "sliplib-yaml"
-version = "0.42.1"
-source = "git+https://github.com/slipmesh/sliplib?tag=v0.42.1#16db3a40c94f9e07c39d202f9969e299d08f3383"
+version = "0.43.0"
+source = "git+https://github.com/slipmesh/sliplib?tag=v0.43.0#79ec42d25c06bcee0a0161c77fca4bc2a389d883"
 dependencies = [
  "serde",
  "serde_path_to_error",
  "thiserror",
  "yaml_serde",
+]
+
+[[package]]
+name = "slipmesh-talos"
+version = "1.15.0-rc.0+sm.3"
+dependencies = [
+ "anyhow",
+ "base16ct",
+ "clap",
+ "common",
+ "firewall",
+ "router",
+ "serde",
+ "sha2",
+ "similar",
+ "sliplib-config",
+ "sliplib-fs",
+ "sliplib-mesh",
+ "sliplib-runtime",
+ "sliplib-secrets",
+ "sliplib-tool",
+ "sliplib-yaml",
+ "tempfile",
+ "thiserror",
 ]
 
 [[package]]
@@ -1275,30 +1315,6 @@ dependencies = [
  "proc-macro2",
  "quote",
  "unicode-ident",
-]
-
-[[package]]
-name = "taloscfg"
-version = "1.15.0-rc.0+sm.3"
-dependencies = [
- "anstream",
- "anstyle",
- "anyhow",
- "base16ct",
- "clap",
- "common",
- "firewall",
- "router",
- "serde",
- "sha2",
- "similar",
- "sliplib-config",
- "sliplib-fs",
- "sliplib-mesh",
- "sliplib-secrets",
- "sliplib-yaml",
- "tempfile",
- "thiserror",
 ]
 
 [[package]]

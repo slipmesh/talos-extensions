@@ -1,11 +1,11 @@
-//! What `slipmesh-taloscfg generate` warns about, run the way a caller runs it.
+//! What `slipmesh-talos generate` warns about, run the way a caller runs it.
 
 mod common;
 
 use common::{generate, network};
-use taloscfg::defaults::{Service, document};
+use slipmesh_talos::defaults::{Service, document};
 
-/// The lines `generate --check` writes to stderr for `node`, or for every node.
+/// The warnings `generate --check` writes to stderr for `node`, or for every node.
 fn warned(node: Option<&str>) -> Vec<String> {
     let dir = tempfile::tempdir().unwrap();
     let mut args = vec!["--check"];
@@ -14,7 +14,11 @@ fn warned(node: Option<&str>) -> Vec<String> {
     }
     let run = generate(dir.path(), &[("slipmesh.yaml", &network())], &args);
     assert!(run.success, "{}", run.stderr);
-    run.stderr.lines().map(str::to_owned).collect()
+    run.stderr
+        .lines()
+        .filter(|line| line.starts_with("warning: "))
+        .map(str::to_owned)
+        .collect()
 }
 
 /// `network()` with the firewall template for `c` and `d` alone, made from a reference other than
@@ -119,13 +123,7 @@ fn a_run_that_writes_or_shows_a_diff_warns_too_and_writes_what_it_would_without(
     );
     for node in ["a", "b", "c", "d"] {
         let patch = dir.path().join("patches").join(format!("{node}.yaml"));
-        assert!(
-            written
-                .stdout
-                .contains(&format!("wrote {}", patch.display())),
-            "{}",
-            written.stdout
-        );
+        assert!(patch.exists(), "{}", patch.display());
     }
     // What was written is what the file gives, warning or not: a diff shows nothing to change.
     let diffed = generate(dir.path(), &[("slipmesh.yaml", &text)], &["--diff"]);
@@ -137,9 +135,14 @@ fn a_run_that_writes_or_shows_a_diff_warns_too_and_writes_what_it_would_without(
     );
     for node in ["a", "b", "c", "d"] {
         assert!(
-            diffed.stdout.contains(&format!("{node}: no changes")),
+            diffed.stdout.lines().any(|line| line == format!("{node}:")),
             "{}",
             diffed.stdout
         );
     }
+    assert!(
+        !diffed.stdout.lines().any(|line| line.starts_with("@@")),
+        "{}",
+        diffed.stdout
+    );
 }

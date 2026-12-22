@@ -1,4 +1,4 @@
-//! The generator's modules, as a library the `slipmesh-taloscfg` binary is built on.
+//! The generator's modules, as a library the `slipmesh-talos` binary is built on.
 
 pub mod annotations;
 pub mod defaults;

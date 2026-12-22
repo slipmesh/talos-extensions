@@ -1,5 +1,5 @@
 //! Library surface for `firewall`'s own modules - exists so sibling crates in this workspace
-//! (`taloscfg`, generating the config this daemon reads, rather than reading it) can check a
+//! (`slipmesh-talos`, generating the config this daemon reads, rather than reading it) can check a
 //! ruleset template the way this daemon will instead of duplicating that. `main.rs` is a thin
 //! binary entry point over this same module tree, not a separate copy.
 

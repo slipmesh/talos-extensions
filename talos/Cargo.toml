@@ -1,5 +1,5 @@
 [package]
-name = "taloscfg"
+name = "slipmesh-talos"
 version.workspace = true
 edition.workspace = true
 authors.workspace = true
@@ -9,7 +9,7 @@ publish.workspace = true
 description = "Offline generator for Talos machine-config patches (mesh, router BGP/OSPF, firewall) from the files of slipmesh.yaml - never touches a live node"
 
 [[bin]]
-name = "slipmesh-taloscfg"
+name = "slipmesh-talos"
 path = "src/main.rs"
 
 # The daemon crates come in for their templates and the rendering of them - `default-features =
@@ -29,8 +29,8 @@ sliplib-yaml.workspace = true
 sha2 = "0.11.3"
 similar = "3.3.0"
 thiserror.workspace = true
-anstream = "1.0.1"
-anstyle = "1.0.15"
+sliplib-runtime = { workspace = true, default-features = false }
+sliplib-tool.workspace = true
 
 [dev-dependencies]
 tempfile.workspace = true

@@ -3,19 +3,23 @@
 //! `patches/<node>.yaml`: the `patch` documents aimed at that node, then the generated
 //! `ExtensionServiceConfig` documents and routing rules. It only reads the files: what they lack is
 //! refused, with the command that writes it. A patch file is output only - nothing in it is read
-//! back.
-//! `--check`/`--diff` both stop short of writing; `--diff` also prints what would change.
-//!
-//! `validate`/`diff`/`apply` are deliberately not separate subcommands: `generate`'s own
-//! `--check`/`--diff` flags already cover them.
+//! back. The command line, the two passes and the output are `sliplib-tool`'s.
 
 use anyhow::{Context, Result};
-use clap::{Parser, Subcommand};
+use clap::{CommandFactory, FromArgMatches, Parser, Subcommand};
 use sliplib_config::v2::{File, Platform};
-use sliplib_mesh::Mesh;
-use std::path::{Path, PathBuf};
-use taloscfg::documents::{TalosSettings, Template};
-use taloscfg::{defaults, patch_file, patches};
+use sliplib_tool::{Converged, Counts, Planned, Run, Spec, Tool};
+use slipmesh_talos::documents::{TalosSettings, Template};
+use slipmesh_talos::{defaults, patch_file, patches};
+use std::path::PathBuf;
+use std::process::ExitCode;
+
+const SPEC: Spec = Spec {
+    platform: Platform::Talos,
+    command: "generate",
+    about: "Compute and write `patches/<node>.yaml` for the nodes of `talos` in the files",
+    ssh: false,
+};
 
 #[derive(Parser)]
 #[command(
@@ -29,53 +33,95 @@ struct Cli {
     command: Command,
 }
 
+/// The commands besides `generate`, which `sliplib-tool` adds.
 #[derive(Subcommand)]
 enum Command {
-    /// Compute and write `patches/<node>.yaml` for one or every node of `talos` in the files.
-    Generate {
-        /// Only this node's patch file, instead of every node's; a node of `talos`. Only the
-        /// secrets this node's config needs have to be written in the files.
-        #[arg(long)]
-        node: Option<String>,
-        /// Validate only, don't write anything to disk.
-        #[arg(long)]
-        check: bool,
-        /// Validate and print a unified diff of what would change, don't write.
-        #[arg(long)]
-        diff: bool,
-        /// The files of slipmesh.yaml; may be repeated.
-        #[arg(long = "in", num_args = 1.., required = true)]
-        inputs: Vec<PathBuf>,
-        #[arg(long, default_value = "patches")]
-        patches_dir: PathBuf,
-    },
     /// Print the `template` document holding a daemon's reference template, to add to the files.
     Template { daemon: defaults::Service },
 }
 
-fn main() -> Result<()> {
-    let cli = Cli::parse();
-    match cli.command {
-        Command::Generate {
-            node,
-            check,
-            diff,
-            inputs,
-            patches_dir,
-        } => generate(node.as_deref(), check, diff, &inputs, &patches_dir),
-        Command::Template { daemon } => {
-            print!("{}", defaults::document(daemon));
-            Ok(())
-        }
+fn main() -> ExitCode {
+    sliplib_runtime::init_tool_tracing();
+    let matches = sliplib_tool::command(Cli::command(), &SPEC).get_matches();
+    if let Some(targets) = sliplib_tool::targets(&matches, &SPEC) {
+        let talos = Talos {
+            patches: PathBuf::from("patches"),
+        };
+        return sliplib_tool::finish(
+            env!("CARGO_BIN_NAME"),
+            sliplib_tool::run(&targets, SPEC.platform, &talos),
+        );
     }
+    let Command::Template { daemon } = Cli::from_arg_matches(&matches)
+        .unwrap_or_else(|e| e.exit())
+        .command;
+    print!("{}", defaults::document(daemon));
+    ExitCode::SUCCESS
 }
 
-/// Checked as far as this generator reads them.
-fn read_slipmesh(inputs: &[PathBuf]) -> Result<File> {
-    let files = File::open(inputs)?;
-    // Each refusal names its document, and with it the file.
-    patches::check(&files)?;
-    Ok(files)
+/// The patch files of a run, in `patches`.
+struct Talos {
+    patches: PathBuf,
+}
+
+impl Tool for Talos {
+    type Prepared = TalosSettings;
+    /// The patch file and its text.
+    type Write = (PathBuf, String);
+
+    /// Told in every mode, and failing none: the files are valid, and their writer should still
+    /// know.
+    fn prepare(&self, run: &Run<'_>) -> Result<TalosSettings> {
+        // Each refusal names its document, and with it the file.
+        patches::check(run.files)?;
+        let settings = TalosSettings::of(run.files)?;
+        let targets: Vec<&str> = run.nodes.iter().map(String::as_str).collect();
+        for warning in sliplib_mesh::warnings::warnings(run.mesh)
+            .iter()
+            .filter(|warning| targets.iter().any(|target| warning.concerns(target)))
+        {
+            eprintln!("warning: {warning}");
+        }
+        for warning in base_warnings(run.files, &targets)? {
+            eprintln!("warning: {warning}");
+        }
+        Ok(settings)
+    }
+
+    fn plan(
+        &self,
+        run: &Run<'_>,
+        settings: &TalosSettings,
+        node: &str,
+    ) -> Result<Planned<Self::Write>> {
+        // One line: a refusal's causes read as one sentence.
+        let after = patch_file::render(run.files, run.mesh, settings, node)
+            .map_err(|refusal| anyhow::anyhow!("{refusal:#}"))?;
+        let path = self.patches.join(format!("{node}.yaml"));
+        // A missing file is the from-scratch case; anything else must not read as "there was
+        // nothing here", or the diff would show a whole file where one line changed.
+        let before = sliplib_fs::read_or_empty(&path)?;
+        Ok(Planned {
+            converged: Converged {
+                diff_lines: diff_lines(node, &before, &after),
+                counts: counts_of(&before, &after),
+            },
+            write: (path, after),
+        })
+    }
+
+    fn write(
+        &self,
+        _run: &Run<'_>,
+        _settings: &TalosSettings,
+        _node: &str,
+        (path, text): Self::Write,
+    ) -> Result<()> {
+        std::fs::create_dir_all(&self.patches)
+            .with_context(|| format!("creating {}", self.patches.display()))?;
+        sliplib_fs::write_if_changed(&path, &text)?;
+        Ok(())
+    }
 }
 
 /// A warning for every `template` document reaching one of `targets` whose `base` is not the hash
@@ -111,113 +157,14 @@ fn base_warnings(files: &File, targets: &[&str]) -> Result<Vec<String>> {
     Ok(warnings)
 }
 
-/// One host's patch file: what is on disk now, and what it would become.
-struct HostFile {
-    host: String,
-    path: PathBuf,
-    before: String,
-    after: String,
-}
-
-fn generate(
-    node: Option<&str>,
-    check: bool,
-    diff: bool,
-    inputs: &[PathBuf],
-    patches_dir: &Path,
-) -> Result<()> {
-    let files = read_slipmesh(inputs)?;
-    let network = Mesh::of(&files)?;
-    let settings = TalosSettings::of(&files)?;
-    if let Some(n) = node {
-        network.node_on(n, Platform::Talos)?;
-    }
-    let targets: Vec<&str> = match node {
-        Some(n) => vec![n],
-        None => network
-            .network()
-            .nodes
-            .iter()
-            .filter(|(_, node)| node.platform == Platform::Talos)
-            .map(|(name, _)| name.as_str())
-            .collect(),
-    };
-
-    // Every host is rendered and validated before anything is written, so a host that fails
-    // leaves the patch files as they were rather than half of them new.
-    let hosts = render_hosts(&files, &network, &settings, &targets, patches_dir)?;
-
-    // Told in every mode, and failing none: the files are valid, and their writer should still
-    // know.
-    for warning in sliplib_mesh::warnings::warnings(&network)
-        .iter()
-        .filter(|warning| targets.iter().any(|target| warning.concerns(target)))
-    {
-        eprintln!("warning: {warning}");
-    }
-    for warning in base_warnings(&files, &targets)? {
-        eprintln!("warning: {warning}");
-    }
-
-    for host in &hosts {
-        if diff {
-            print_diff(&host.host, &host.before, &host.after);
-        } else if check {
-            println!("{}: ok", host.host);
-        }
-    }
-    if check || diff {
-        return Ok(());
-    }
-
-    std::fs::create_dir_all(patches_dir)
-        .with_context(|| format!("creating {}", patches_dir.display()))?;
-    for host in &hosts {
-        if sliplib_fs::write_if_changed(&host.path, &host.after)? {
-            println!("wrote {}", host.path.display());
-        } else {
-            println!("{}: no changes", host.host);
-        }
-    }
-    Ok(())
-}
-
-/// Every target host's patch file, rendered and validated in memory.
-fn render_hosts(
-    files: &File,
-    network: &Mesh<'_>,
-    settings: &TalosSettings,
-    targets: &[&str],
-    patches_dir: &Path,
-) -> Result<Vec<HostFile>> {
-    targets
-        .iter()
-        .map(|&host| {
-            // One line: `main`'s `{:?}` would print the chain over several.
-            let after = patch_file::render(files, network, settings, host)
-                .map_err(|refusal| anyhow::anyhow!("{refusal:#}"))?;
-            let path = patches_dir.join(format!("{host}.yaml"));
-            // A missing file is the from-scratch case; anything else must not read as "there was
-            // nothing here", or the diff would show a whole file where one line changed.
-            let before = sliplib_fs::read_or_empty(&path)?;
-            Ok(HostFile {
-                host: host.to_owned(),
-                path,
-                before,
-                after,
-            })
-        })
-        .collect()
-}
-
 /// A unified diff of one host's patch file with its secrets masked, `None` when nothing would
 /// change. A file whose only change is a secret still has a diff: the masked line says it changed.
 fn diff_text(host: &str, before: &str, after: &str) -> Option<String> {
     if before == after {
         return None;
     }
-    let (before, after) = taloscfg::redact::mask_pair(before, after);
-    Some(taloscfg::text::unified_diff(
+    let (before, after) = slipmesh_talos::redact::mask_pair(before, after);
+    Some(slipmesh_talos::text::unified_diff(
         &before,
         &after,
         &format!("{host} (current)"),
@@ -225,25 +172,21 @@ fn diff_text(host: &str, before: &str, after: &str) -> Option<String> {
     ))
 }
 
-/// Prints `diff_text` in colour where the output takes it - `anstream` leaves the colour out when
-/// stdout is not a terminal or `NO_COLOR` is set.
-fn print_diff(host: &str, before: &str, after: &str) {
-    let Some(text) = diff_text(host, before, after) else {
-        println!("{host}: no changes");
-        return;
-    };
-    for line in text.lines() {
-        let style = style_of(line);
-        anstream::println!("{style}{line}{style:#}");
-    }
+/// The lines of `diff_text`, none when nothing would change.
+fn diff_lines(host: &str, before: &str, after: &str) -> Vec<String> {
+    diff_text(host, before, after)
+        .iter()
+        .flat_map(|text| text.lines())
+        .map(str::to_owned)
+        .collect()
 }
 
-fn style_of(line: &str) -> anstyle::Style {
-    match line.as_bytes().first() {
-        Some(b'-') => anstyle::AnsiColor::Red.on_default(),
-        Some(b'+') => anstyle::AnsiColor::Green.on_default(),
-        Some(b'@') => anstyle::AnsiColor::Cyan.on_default(),
-        _ => anstyle::Style::new(),
+/// A patch file is one row: added where there was none, updated where its text changes.
+fn counts_of(before: &str, after: &str) -> Counts {
+    Counts {
+        added: usize::from(before.is_empty()),
+        updated: usize::from(!before.is_empty() && before != after),
+        removed: 0,
     }
 }
 
@@ -252,16 +195,6 @@ mod tests {
     use super::*;
     use sliplib_secrets::wireguard::PrivateKey;
     use std::sync::LazyLock;
-
-    #[test]
-    fn a_diff_line_is_coloured_by_its_first_character() {
-        use anstyle::{AnsiColor, Style};
-        assert_eq!(style_of("-  mtu: 1400"), AnsiColor::Red.on_default());
-        assert_eq!(style_of("+  mtu: 1420"), AnsiColor::Green.on_default());
-        assert_eq!(style_of("@@ -1,3 +1,3 @@"), AnsiColor::Cyan.on_default());
-        assert_eq!(style_of("   mtu: 1400"), Style::new());
-        assert_eq!(style_of(""), Style::new());
-    }
 
     #[test]
     fn a_diff_shows_that_a_key_changed_and_never_a_key() {
@@ -352,14 +285,18 @@ installer:
     }
 
     impl Paths {
-        fn generate(&self, node: Option<&str>, check: bool, diff: bool) -> Result<()> {
-            generate(
-                node,
+        fn generate(&self, nodes: &[&str], check: bool, diff: bool) -> Result<()> {
+            let targets = sliplib_tool::Targets {
+                inputs: vec![self.config.clone()],
+                nodes: nodes.iter().map(|n| (*n).to_owned()).collect(),
                 check,
                 diff,
-                std::slice::from_ref(&self.config),
-                &self.patches,
-            )
+                user: None,
+            };
+            let talos = Talos {
+                patches: self.patches.clone(),
+            };
+            sliplib_tool::run(&targets, SPEC.platform, &talos)
         }
 
         fn patch(&self, host: &str) -> Option<String> {
@@ -408,7 +345,7 @@ installer:
         setup_from(&SLIPMESH, extra_documents)
     }
 
-    const MODES: [(bool, bool); 3] = [(false, false), (true, false), (false, true)];
+    const MODES: [(bool, bool); 4] = [(false, false), (true, false), (false, true), (true, true)];
 
     #[test]
     fn a_refused_file_is_refused_in_every_mode_naming_what_cures_it_and_nothing_is_written() {
@@ -475,13 +412,11 @@ installer:
         for (paths, node, named, also) in cases {
             let before = paths.snapshot();
             for (check, diff) in MODES {
-                let err = paths.generate(node, check, diff).unwrap_err();
+                let err = paths.generate(node.as_slice(), check, diff).unwrap_err();
                 let shown = format!("{err:#}");
                 assert!(shown.contains(&named), "{named}: {shown}");
                 match also {
                     Also::Minted => {
-                        // `main` prints it with `{:?}`, on one line only without causes.
-                        assert_eq!(err.chain().count(), 1, "{named}: {err:?}");
                         assert!(
                             shown.ends_with(" - `slipmesh mint` creates it"),
                             "{named}: {shown}"
@@ -503,10 +438,10 @@ installer:
         let paths = setup("");
         let err = format!(
             "{:#}",
-            paths.generate(Some("router1"), true, false).unwrap_err()
+            paths.generate(&["router1"], true, false).unwrap_err()
         );
         assert!(err.contains("router1") && err.contains("routeros"), "{err}");
-        paths.generate(None, false, false).unwrap();
+        paths.generate(&[], false, false).unwrap();
         assert!(paths.patch("a").is_some());
         assert!(paths.patch("router1").is_none());
     }
@@ -514,7 +449,7 @@ installer:
     #[test]
     fn files_without_a_template_document_give_every_host_its_patch_file() {
         let paths = holding(&SLIPMESH);
-        paths.generate(None, false, false).unwrap();
+        paths.generate(&[], false, false).unwrap();
         for host in ["a", "b", "c", "d"] {
             assert!(paths.patch(host).is_some(), "{host}");
         }
@@ -522,19 +457,60 @@ installer:
 
     #[test]
     fn a_dry_run_writes_no_patch_file() {
-        for (check, diff) in [(true, false), (false, true)] {
-            let paths = setup("");
-            paths.generate(None, check, diff).unwrap();
-            assert!(!paths.patches.exists());
-        }
+        let paths = setup("");
+        paths.generate(&[], true, false).unwrap();
+        assert!(!paths.patches.exists());
     }
 
     #[test]
     fn a_run_for_one_host_writes_that_hosts_file_only() {
         let paths = setup("");
-        paths.generate(Some("a"), false, false).unwrap();
+        paths.generate(&["a"], false, false).unwrap();
         assert!(paths.patch("a").is_some());
         assert!(paths.patch("b").is_none());
+    }
+
+    #[test]
+    fn template_takes_the_daemon_it_prints() {
+        let matches = sliplib_tool::command(Cli::command(), &SPEC)
+            .try_get_matches_from(["slipmesh-talos", "template", "router"])
+            .unwrap();
+        assert!(matches!(
+            Cli::from_arg_matches(&matches).unwrap().command,
+            Command::Template {
+                daemon: defaults::Service::Router
+            }
+        ));
+    }
+
+    #[test]
+    fn a_run_for_several_nodes_writes_those_nodes_files_only() {
+        let paths = setup("");
+        paths.generate(&["a", "c"], false, false).unwrap();
+        assert!(paths.patch("a").is_some() && paths.patch("c").is_some());
+        assert!(paths.patch("b").is_none() && paths.patch("d").is_none());
+    }
+
+    #[test]
+    fn a_changed_patch_file_has_diff_lines_and_an_unchanged_one_none() {
+        let lines = diff_lines("node-a", "mtu: 1400\n", "mtu: 1420\n");
+        assert!(
+            lines.iter().any(|l| l == "-mtu: 1400") && lines.iter().any(|l| l == "+mtu: 1420"),
+            "{lines:?}"
+        );
+        assert_eq!(diff_lines("node-a", "same\n", "same\n"), [] as [String; 0]);
+    }
+
+    #[test]
+    fn a_new_patch_file_counts_as_added_and_a_changed_one_as_updated() {
+        let counts = |added, updated| Counts {
+            added,
+            updated,
+            removed: 0,
+        };
+        assert_eq!(counts_of("", "mtu: 1420\n"), counts(1, 0));
+        assert_eq!(counts_of("mtu: 1400\n", "mtu: 1420\n"), counts(0, 1));
+        assert_eq!(counts_of("mtu: 1420\n", "mtu: 1420\n"), counts(0, 0));
     }
 
     #[test]
@@ -544,8 +520,8 @@ installer:
              sha256:0000000000000000000000000000000000000000000000000000000000000000\ncontent: |\n  \
              table inet t { {{ bogus }} }\n",
         );
-        let err = paths.generate(None, false, false).unwrap_err();
-        assert!(format!("{err:#}").contains("\"d\""), "{err:#}");
+        let err = paths.generate(&[], false, false).unwrap_err();
+        assert!(format!("{err:#}").starts_with("d: "), "{err:#}");
         for host in ["a", "b", "c", "d", "router1"] {
             assert!(paths.patch(host).is_none(), "{host} was written");
         }

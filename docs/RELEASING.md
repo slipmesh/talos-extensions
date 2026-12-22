@@ -10,7 +10,7 @@ The image carries the same tag with `+` as `-`, since OCI tags cannot hold a `+`
 `v0.4.0` were plain semver from `main`.
 
 Stable releases come only from `release-1.X` branches, one per Talos minor; `main` follows the next
-minor. A change that breaks a daemon's behaviour or the `slipmesh.yaml` that `slipmesh-taloscfg`
+minor. A change that breaks a daemon's behaviour or the `slipmesh.yaml` that `slipmesh-talos`
 reads lands only on `main`, with the next minor. Any other change lands on `main` first and is
 cherry-picked to the release branches it applies to (`git cherry-pick -x`, then a pull request
 into `release-1.X`). Renovate's patch updates are the exception: it opens them against each branch
@@ -39,7 +39,7 @@ on its own. A line is supported while upstream ships patches for it.
 Every other pull request and push runs the checks and builds nothing.
 
 A release that changes a daemon reaches nodes once talos-installer's branch for the same line pins
-its image. A release that changes only `slipmesh-taloscfg` needs no such pin.
+its image. A release that changes only `slipmesh-talos` needs no such pin.
 
 ## Branching a new line
 
