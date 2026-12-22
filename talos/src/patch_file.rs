@@ -16,7 +16,7 @@ use common::template::Values;
 use sliplib_config::router::RouterConfig;
 use sliplib_config::v2::{AimedDocument, File};
 use sliplib_mesh::Mesh;
-use sliplib_mesh::render::{NodeConfigs, node_configs};
+use sliplib_mesh::render::NodeConfigs;
 use sliplib_yaml::{Mapping, Value};
 use std::net::Ipv4Addr;
 
@@ -169,15 +169,15 @@ fn checked(
     Ok(content)
 }
 
-/// The patch file of `host`, a node of `talos`, as the text written to disk. A refusal names the
-/// node: one of computing its configs does already.
+/// The patch file of `host`, a node of `talos` whose configs are `configs`, as the text written to
+/// disk.
 pub fn render(
     files: &File,
     network: &Mesh<'_>,
     settings: &TalosSettings,
     host: &str,
+    NodeConfigs { awg, router }: NodeConfigs,
 ) -> Result<String> {
-    let NodeConfigs { awg, router } = node_configs(network, host)?;
     let loopback = router.node.loopback_addresses.ipv4.0.addr();
     let metrics = &settings.metrics;
     let mesh_cfg = MeshDaemonConfig {
@@ -466,7 +466,14 @@ content: "table inet x {{}}"
     fn render_raw(raw: &str, host: &str) -> Result<String> {
         let files = File::parse(raw).unwrap();
         let network = Mesh::of(&files).unwrap();
-        render(&files, &network, &TalosSettings::of(&files).unwrap(), host)
+        let configs = sliplib_mesh::render::node_configs(&network, host)?;
+        render(
+            &files,
+            &network,
+            &TalosSettings::of(&files).unwrap(),
+            host,
+            configs,
+        )
     }
 
     /// The config of `name` at `path` in `file`, read.
