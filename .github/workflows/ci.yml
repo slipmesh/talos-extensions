@@ -19,7 +19,7 @@ permissions:
 
 jobs:
   checks:
-    uses: slipmesh/.github/.github/workflows/rust.yml@v4.0.3
+    uses: SvarogLab/.github/.github/workflows/rust.yml@v4.1.1
 
   # The ignored tests need root to make a network namespace each.
   netns:
@@ -46,18 +46,18 @@ jobs:
 
   release-commit:
     if: github.event_name == 'push'
-    uses: slipmesh/.github/.github/workflows/release-commit.yml@v4.0.3
+    uses: SvarogLab/.github/.github/workflows/release-commit.yml@v4.1.1
 
   build:
     needs: [release-commit, checks, netns]
     if: needs.release-commit.outputs.version != ''
-    uses: slipmesh/.github/.github/workflows/rust-build.yml@v4.0.3
+    uses: SvarogLab/.github/.github/workflows/rust-build.yml@v4.1.1
     with:
       binaries: mesh router firewall slipmesh-talos
 
   image:
     needs: build
-    uses: slipmesh/.github/.github/workflows/image.yml@v4.0.3
+    uses: SvarogLab/.github/.github/workflows/image.yml@v4.1.1
     permissions:
       contents: read
       packages: write
@@ -66,7 +66,7 @@ jobs:
   # would fail on fails here.
   image-check:
     if: github.event_name == 'pull_request'
-    uses: slipmesh/.github/.github/workflows/image.yml@v4.0.3
+    uses: SvarogLab/.github/.github/workflows/image.yml@v4.1.1
     permissions:
       contents: read
       packages: write
@@ -76,7 +76,7 @@ jobs:
 
   promote:
     needs: [release-commit, image]
-    uses: slipmesh/.github/.github/workflows/promote.yml@v4.0.3
+    uses: SvarogLab/.github/.github/workflows/promote.yml@v4.1.1
     permissions:
       contents: read
       packages: write
@@ -85,7 +85,7 @@ jobs:
 
   tag:
     needs: [release-commit, promote]
-    uses: slipmesh/.github/.github/workflows/tag-release.yml@v4.0.3
+    uses: SvarogLab/.github/.github/workflows/tag-release.yml@v4.1.1
     permissions:
       contents: write
     with:
@@ -93,7 +93,7 @@ jobs:
 
   release:
     needs: [release-commit, tag]
-    uses: slipmesh/.github/.github/workflows/release.yml@v4.0.3
+    uses: SvarogLab/.github/.github/workflows/release.yml@v4.1.1
     permissions:
       contents: write
     with:
