@@ -3,7 +3,7 @@ resolver = "3"
 members = ["common", "mesh", "router", "firewall", "talos"]
 
 [workspace.package]
-version = "1.15.0-rc.0+sm.3"
+version = "1.15.0-rc.0+sm.4"
 edition = "2024"
 authors = ["slipmesh"]
 license = "MIT OR Apache-2.0"
