@@ -33,10 +33,10 @@ jobs:
 
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
 
-      # BIRD 3.4.0 as the fleet runs it: the router extension of the installer's v1.14.8+sm.1.
+      # BIRD 3.4.1 from the router extension of the installer's v1.15.0+sm.1.
       - name: bird
         run: |
-          id=$(docker create ghcr.io/slipmesh/router@sha256:fc5eda55d09e97249db14af92e92c23364d6a9743b39bb30dd3c11b9831aea11 /unused)
+          id=$(docker create ghcr.io/slipmesh/talos-installer/extensions/router@sha256:b7d08ac30dd31b954a18b92f28ae3554595fdf1c8ecfd4ff8e699c7aead6dc3c /unused)
           docker cp "$id:/rootfs/usr/local/lib/containers/router/bird" "$RUNNER_TEMP/bird"
 
       - name: test
