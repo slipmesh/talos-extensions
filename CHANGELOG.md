@@ -5,6 +5,25 @@ All notable changes to this project will be documented in this file.
 This project adheres to [Keep a Changelog](https://keepachangelog.com/en/1.0.0/)
 and follows [Semantic Versioning](https://semver.org/).
 
+## [1.15.0+sm.1] - 2026-12-23
+
+### Build system 🛠️
+
+- Update rust crate thiserror to 2.0.24 (main) (#253)
+- Update sliplib to v0.45.0 (main) (#246)
+
+### Documentation 📚
+
+- List the 1.15 and 1.16 release lines (#255)
+
+### Fixed 🐛
+
+- Restart the nft monitor after a read error, and pause before each restart (#252)
+
+### Tests ✅
+
+- Keep one test per break and pin what none caught (#254)
+
 ## [1.15.0-rc.0+sm.5] - 2026-12-22
 
 ### Breaking changes 💥
