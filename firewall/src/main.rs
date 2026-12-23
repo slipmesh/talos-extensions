@@ -14,6 +14,8 @@ use tokio::sync::Mutex;
 /// Inside the 10 s Talos waits after SIGTERM before it sends SIGKILL.
 const SHUTDOWN_TIMEOUT: Duration = Duration::from_secs(5);
 
+const MONITOR_RESPAWN_DELAY: Duration = Duration::from_secs(5);
+
 #[tokio::main]
 async fn main() -> Result<()> {
     sliplib_runtime::init_tracing();
@@ -65,69 +67,75 @@ async fn run() -> Result<()> {
     }
 }
 
-/// Watches for our own tables disappearing and reapplies the ruleset in force when they do - see
-/// `ruleset.rs`'s own doc comment for *why* this exists (a real, confirmed-on-a-real-node boot
-/// race with something else's first nftables/iptables-nft bootstrap, not a hypothetical). Runs
-/// forever: `nft monitor` streams every nftables event on the node (table/chain/rule/set changes,
-/// regardless of who made them - there's no way to subscribe to just "our tables" at the netlink
-/// level), and each line is treated as nothing more than a wake-up signal to re-check our own
-/// state via `ruleset::all_present` - not parsed for which specific table changed, since
-/// `monitor`'s exact text format isn't a contract this binary should depend on (see that
-/// function's doc comment).
+/// Reapplies the ruleset in force whenever its tables disappear; `ruleset.rs` says why they do.
 ///
-/// `nft monitor` itself exiting (its own crash, or the node's nftables/netlink subsystem hiccuping)
-/// is treated as a transient problem, not fatal: logged and respawned, not propagated as this
-/// whole process's own exit - unlike `router`'s supervised `bird` child, there's no reason a
-/// monitor hiccup should tear down and restart the *entire* container (an oneshot apply during
-/// that restart is redundant work, not a reset of any state that needs it).
+/// Every line of `nft monitor` is only a wake-up to check our own tables: its text format is no
+/// contract. A monitor that ends is started again and not fatal, as a restart of the daemon would
+/// only repeat the apply.
 async fn watchdog(in_force: &Mutex<String>) -> Result<()> {
     loop {
-        let mut monitor = match Command::new(ruleset::NFT_BIN)
-            .arg("monitor")
-            .stdout(Stdio::piped())
-            .kill_on_drop(true)
-            .spawn()
-        {
-            Ok(child) => child,
-            Err(e) => {
-                tracing::warn!(error = %e, "failed to spawn nft monitor, retrying in 5s");
-                tokio::time::sleep(Duration::from_secs(5)).await;
-                continue;
-            }
-        };
-        let stdout = monitor.stdout.take().context("nft monitor has no stdout")?;
-        let mut lines = BufReader::new(stdout).lines();
+        let mut monitor = Command::new(ruleset::NFT_BIN);
+        monitor.arg("monitor");
+        if let Err(e) = watch(monitor, in_force).await {
+            tracing::warn!(error = %format_args!("{e:#}"), "nft monitor failed, respawning");
+        }
+        tokio::time::sleep(MONITOR_RESPAWN_DELAY).await;
+    }
+}
 
-        loop {
-            match lines.next_line().await {
-                Ok(Some(_line)) => {
-                    let rendered = in_force.lock().await;
-                    match ruleset::all_present(&rendered).await {
-                        Ok(true) => {}
-                        Ok(false) => {
-                            tracing::warn!(
-                                "our nftables tables are missing (something else on this node \
-                                 reset the ruleset) - reapplying"
-                            );
-                            if let Err(e) = ruleset::apply(&rendered).await {
-                                tracing::warn!(error = %e, "reapply after table loss failed");
-                            }
-                        }
-                        Err(e) => {
-                            tracing::warn!(error = %e, "failed to check nftables table state")
-                        }
-                    }
-                }
-                Ok(None) => {
-                    tracing::warn!("nft monitor exited, respawning");
-                    break;
-                }
-                Err(e) => {
-                    tracing::warn!(error = %e, "failed to read nft monitor output, respawning");
-                    break;
-                }
+/// Follows one `monitor` until it ends.
+async fn watch(mut monitor: Command, in_force: &Mutex<String>) -> Result<()> {
+    let mut monitor = monitor
+        .stdout(Stdio::piped())
+        .kill_on_drop(true)
+        .spawn()
+        .context("failed to spawn it")?;
+    let stdout = monitor.stdout.take().context("it has no stdout")?;
+    // Tables lost while no monitor ran have no event left to come.
+    restore_lost_tables(in_force).await;
+    let mut lines = BufReader::new(stdout).lines();
+    let ended = loop {
+        match lines.next_line().await {
+            Ok(Some(_)) => restore_lost_tables(in_force).await,
+            Ok(None) => break Err(anyhow::anyhow!("it exited")),
+            Err(e) => break Err(e).context("failed to read its output"),
+        }
+    };
+    // It may still run with its output unread; one that exited has nothing left to stop.
+    let _ = monitor.kill().await;
+    ended
+}
+
+async fn restore_lost_tables(in_force: &Mutex<String>) {
+    let rendered = in_force.lock().await;
+    match ruleset::all_present(&rendered).await {
+        Ok(true) => {}
+        Ok(false) => {
+            tracing::warn!(
+                "our nftables tables are missing (something else on this node reset the ruleset) \
+                 - reapplying"
+            );
+            if let Err(e) = ruleset::apply(&rendered).await {
+                tracing::warn!(error = %e, "reapply after table loss failed");
             }
         }
-        let _ = monitor.wait().await;
+        Err(e) => tracing::warn!(error = %e, "failed to check nftables table state"),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn a_monitor_whose_output_cannot_be_read_is_stopped() {
+        let mut monitor = Command::new("sh");
+        monitor.args(["-c", r"printf '\377\n'; exec sleep 30"]);
+        let in_force = Mutex::default();
+        let error = tokio::time::timeout(Duration::from_secs(5), watch(monitor, &in_force))
+            .await
+            .expect("still waiting for the monitor")
+            .unwrap_err();
+        assert!(error.to_string().contains("failed to read"), "{error}");
     }
 }
