@@ -270,8 +270,8 @@ whenever the node's uplinks change - unlike a true oneshot, it doesn't exit afte
 
 Something else's first `iptables`/`ip6tables` invocation in iptables-nft mode can reset nftables
 tables it doesn't recognize, ours included. An `nft monitor`-driven watchdog re-checks its own tables
-on every nftables event on the node and reapplies if any are missing, and
-`extension-services/firewall.yaml` sets `restart: always`. On SIGTERM it exits with the ruleset
+on every nftables event on the node and whenever the monitor starts, 5 s after one that failed, and
+reapplies if any are missing; `extension-services/firewall.yaml` sets `restart: always`. On SIGTERM it exits with the ruleset
 still loaded.
 
 The template is the actual nftables syntax, fed to a vendored static `nft -f` almost unmodified.

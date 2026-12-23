@@ -12,5 +12,7 @@ exclude_re = [
     # Spawns `nft monitor` and runs forever.
     "firewall/src/main.rs:.*replace watchdog ",
     # Runs `nft`, which needs the node's netlink.
+    "firewall/src/main.rs:.*(replace|in) restore_lost_tables\\b",
+    # Runs `nft`, which needs the node's netlink.
     "firewall/src/ruleset.rs:.*replace (apply|all_present) ",
 ]
