@@ -18,6 +18,8 @@ on its own. A line is supported while upstream ships patches for it.
 
 | Talos line | branch | status |
 | --- | --- | --- |
+| 1.16 | `main` | pre-releases only |
+| 1.15 | `release-1.15` | supported |
 | 1.14 | `release-1.14` | supported |
 
 ## Cutting a release
