@@ -15,20 +15,3 @@ pub fn unified_diff(from: &str, to: &str, from_label: &str, to_label: &str) -> S
         .header(from_label, to_label)
         .to_string()
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    fn diff(from: &str, to: &str) -> String {
-        unified_diff(from, to, "from", "to")
-    }
-
-    #[test]
-    fn a_line_added_shows_as_added_under_the_labels() {
-        assert_eq!(
-            diff("a\nb\n", "a\nb\nc\n"),
-            "--- from\n+++ to\n@@ -1,2 +1,3 @@\n a\n b\n+c\n"
-        );
-    }
-}

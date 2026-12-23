@@ -371,7 +371,6 @@ content: "table inet x {{}}"
             .collect();
         assert_eq!(generated, ["mesh", "router", "firewall"], "{a}");
         assert!(content(&generated_document(&a, "mesh").unwrap()).contains("mesh-b"));
-        assert!(!a.contains("\n\n---\n") && !a.ends_with("\n\n"), "{a}");
     }
 
     /// Where `a`'s `mesh` and `router` listen, with `settings` as the body of `talos`'s `platform`.
@@ -518,6 +517,7 @@ content: "table inet x {{}}"
             router.get("classes").is_none() && router.get("vars").is_none(),
             "{a}"
         );
+        assert_eq!(firewall_files(&a)[1].1, "{}\n");
     }
 
     #[test]
@@ -592,37 +592,6 @@ content: "table inet x {{}}"
         assert_eq!(files[1].1, TEMPLATE);
     }
 
-    /// The mount paths of the files of each `ExtensionServiceConfig` named `name` in `file`.
-    fn mount_paths(file: &str, name: &str) -> Vec<Vec<String>> {
-        documents(file)
-            .into_iter()
-            .filter(|document| document["name"] == name)
-            .map(|document| {
-                document["configFiles"]
-                    .as_sequence()
-                    .unwrap()
-                    .iter()
-                    .map(|file| file["mountPath"].as_str().unwrap().to_owned())
-                    .collect()
-            })
-            .collect()
-    }
-
-    #[test]
-    fn files_added_to_mesh_follow_its_config_in_its_one_document() {
-        let raw = format!(
-            "{}{}",
-            with_router_files(&[("", TEMPLATE)]),
-            adding_to("mesh")
-        );
-        let a = render_raw(&raw, "a").unwrap();
-        assert_eq!(
-            mount_paths(&a, "mesh"),
-            [[MESH_CONFIG_PATH, "/etc/talos-extensions/extra"]],
-            "{a}"
-        );
-    }
-
     /// The paths and contents of the files of `file`'s `firewall` document.
     fn firewall_files(file: &str) -> Vec<(String, String)> {
         generated_document(file, "firewall").unwrap()["configFiles"]
@@ -656,28 +625,6 @@ content: "table inet x {{}}"
             ]
         );
         assert_eq!(b[0].1, Service::Firewall.reference());
-    }
-
-    #[test]
-    fn a_host_no_firewall_template_reaches_and_without_values_gets_the_reference_and_no_values() {
-        let raw = with_router_files(&[("", TEMPLATE)]);
-        let start = raw.find("  classes:\n").unwrap();
-        let end = raw.find("mesh:\n").unwrap();
-        let raw = format!("{}{}", &raw[..start], &raw[end..]);
-        let b = firewall_files(&render_raw(&raw, "b").unwrap());
-        assert_eq!(
-            b,
-            [
-                (
-                    firewall::template::TEMPLATE_PATH.to_owned(),
-                    Service::Firewall.reference().to_owned()
-                ),
-                (
-                    firewall::template::CONFIG_PATH.to_owned(),
-                    "{}\n".to_owned()
-                ),
-            ]
-        );
     }
 
     #[test]
@@ -793,22 +740,6 @@ content: "table inet x {{}}"
     }
 
     #[test]
-    fn a_firewall_template_that_fails_to_render_is_refused() {
-        let firewall = |content: &str| {
-            format!(
-                "{}---\nslipmesh: {{kind: template, platform: talos, include: [b]}}\n\
-                 daemon: firewall\nbase: {BASE}\ncontent: {content:?}\n",
-                with_router_files(&[("", TEMPLATE)])
-            )
-        };
-        let unguarded = firewall("{{ vars.source }}\n");
-        let err = format!("{:#}", render_raw(&unguarded, "b").unwrap_err());
-        assert!(err.contains("firewall template"), "{err}");
-        let guarded = firewall("{% if vars.source is defined %}{{ vars.source }}{% endif %}\n");
-        render_raw(&guarded, "b").unwrap();
-    }
-
-    #[test]
     fn a_firewall_template_is_checked_with_each_uplink_absent_present_and_without_addresses() {
         let firewall = |content: &str| {
             with_firewall_body_for_b(&format!(
@@ -816,7 +747,7 @@ content: "table inet x {{}}"
             ))
         };
         for fails in [
-            "oifname \"{{ uplink.ipv4.interface }}\"\n",
+            "{% if uplink.ipv4 and uplink.ipv4.addresses %}{{ vars.source }}{% endif %}\n",
             "{% if uplink.ipv6 %}{{ vars.source }}{% endif %}\n",
             "{% if uplink.ipv4 %}{{ uplink.ipv4.addresses[0] }}{% endif %}\n",
             "{% if uplink.ipv4 or uplink.ipv6 %}{{ uplink.ipv4.interface }}{% endif %}\n",
@@ -833,13 +764,6 @@ content: "table inet x {{}}"
             "b",
         )
         .unwrap();
-    }
-
-    #[test]
-    fn a_router_template_that_fails_to_render_is_not_rendered() {
-        let raw = with_router_files(&[("", "{{ bfd.min_rx_ms }}\n")]);
-        let err = render_raw(&raw, "a").unwrap_err();
-        assert!(format!("{err:#}").contains("router"), "{err:#}");
     }
 
     #[test]

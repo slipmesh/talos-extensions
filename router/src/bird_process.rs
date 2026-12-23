@@ -49,9 +49,8 @@ mod tests {
     use super::*;
     use std::os::unix::process::ExitStatusExt;
     use std::process::Stdio;
-    use std::time::Instant;
     use tokio::io::{AsyncBufReadExt, BufReader};
-    use tokio::process::Command;
+    use tokio::process::{ChildStdout, Command};
 
     fn spawn(script: &str) -> Child {
         Command::new("sh")
@@ -63,9 +62,10 @@ mod tests {
     }
 
     /// Waits for the script's first line, so a signal sent next cannot beat its `trap`.
-    async fn ready(child: &mut Child) {
-        let stdout = child.stdout.take().unwrap();
-        BufReader::new(stdout).lines().next_line().await.unwrap();
+    async fn ready(child: &mut Child) -> BufReader<ChildStdout> {
+        let mut stdout = BufReader::new(child.stdout.take().unwrap());
+        stdout.read_line(&mut String::new()).await.unwrap();
+        stdout
     }
 
     #[tokio::test]
@@ -78,11 +78,13 @@ mod tests {
 
     #[tokio::test]
     async fn shutdown_stops_bird_and_returns() {
-        let started = Instant::now();
-        supervise(spawn("exec sleep 30"), std::future::ready(()))
-            .await
-            .unwrap();
-        assert!(started.elapsed() < Duration::from_secs(5));
+        let mut bird =
+            spawn("trap 'echo stopped; exit' TERM; echo ready; while :; do sleep 0.1; done");
+        let mut stdout = ready(&mut bird).await;
+        supervise(bird, std::future::ready(())).await.unwrap();
+        let mut mark = String::new();
+        stdout.read_line(&mut mark).await.unwrap();
+        assert_eq!(mark, "stopped\n");
     }
 
     #[tokio::test]

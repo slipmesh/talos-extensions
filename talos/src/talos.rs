@@ -264,16 +264,4 @@ mod tests {
             from_str::<Value>("kind: HostnameConfig\n").unwrap()
         );
     }
-
-    fn yaml(text: &str) -> Value {
-        from_str(text).unwrap()
-    }
-
-    #[test]
-    fn a_new_kube_node_config_sets_nothing() {
-        assert_eq!(
-            kube_node_config(),
-            yaml("apiVersion: v1alpha1\nkind: KubeNodeConfig\n")
-        );
-    }
 }

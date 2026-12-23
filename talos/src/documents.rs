@@ -109,7 +109,13 @@ mod tests {
 
     #[test]
     fn a_listener_takes_a_port_of_its_own_that_is_not_zero() {
-        assert!(read::<TalosSettings>("metrics: {mesh: {port: 0}}").is_err());
+        for refused in [
+            "metrics: {mesh: {port: 0}}",
+            "metric: {}",
+            "metrics: {meshh: {port: 9586}}",
+        ] {
+            assert!(read::<TalosSettings>(refused).is_err(), "{refused}");
+        }
         let refused = read::<TalosSettings>("metrics: {mesh: {port: 9586}, router: {port: 9586}}")
             .unwrap_err();
         assert!(

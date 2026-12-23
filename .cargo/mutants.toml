@@ -9,6 +9,16 @@ exclude_re = [
     "replace (birdc|force_reconfigure|protocols_healthy) ",
     # Needs a running BIRD, which only the ignored `reflectors` test has.
     "router/src/birdc.rs:.* command(_inner)?\\b",
+    # No reply of BIRD tells the two apart.
+    "router/src/birdc.rs:.*replace && with \\|\\| in line_code",
+    # Needs a running BIRD.
+    "router/src/main.rs:.*(replace|in) (wait_for_control_socket|bird_health_watchdog)\\b",
+    # Spawns `bird_exporter` and runs forever.
+    "router/src/exporter.rs:.*replace supervise ",
+    # Needs the AmneziaWG kernel module.
+    "mesh/src/main.rs:.*delete ! in run\\b",
+    # Netlink: read by a test in a network namespace.
+    "firewall/src/follow.rs:.*replace lookup ",
     # Spawns `nft monitor` and runs forever.
     "firewall/src/main.rs:.*replace watchdog ",
     # Runs `nft`, which needs the node's netlink.

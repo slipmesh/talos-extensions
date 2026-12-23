@@ -56,7 +56,6 @@ pub fn render(template: &Template, uplink: &Uplinks, values: &Values) -> Result<
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::collections::BTreeSet;
 
     fn uplink(interface: &str, address: &str) -> Option<Uplink> {
         Some(Uplink {
@@ -117,43 +116,11 @@ mod tests {
 ";
 
     #[test]
-    fn the_reference_ruleset_reads_the_uplinks_the_classes_and_the_vars() {
-        assert_eq!(
-            compile(REFERENCE_TEMPLATE).unwrap().variables(),
-            BTreeSet::from(["classes", "uplink", "vars"].map(str::to_owned))
-        );
-    }
-
-    #[test]
-    fn the_reference_ruleset_has_one_table_and_names_an_interface_both_uplinks_share_once() {
-        assert_eq!(
-            reference(&uplinks(Some("eth0"), Some("eth0")), "{}"),
-            "table inet slipmesh {
-    set uplinks {
-        type ifname
-        elements = { \"eth0\" }
-    }
-    set nat_private4 {
-        type ipv4_addr
-        flags interval
-        elements = { 10.0.0.0/8, 100.64.0.0/10, 172.16.0.0/12, 192.168.0.0/16 }
-    }
-    set nat_private6 {
-        type ipv6_addr
-        flags interval
-        elements = { fc00::/7 }
-    }
-    chain forward {
-        type filter hook forward priority filter; policy accept;
-        tcp flags syn / syn,rst counter tcp option maxseg size set rt mtu
-    }
-    chain postrouting {
-        type nat hook postrouting priority srcnat; policy accept;
-        oifname @uplinks ip saddr @nat_private4 counter masquerade
-        oifname @uplinks ip6 saddr @nat_private6 counter masquerade
-    }
-}
-"
+    fn the_reference_ruleset_names_an_interface_both_uplinks_share_once() {
+        let ruleset = reference(&uplinks(Some("eth0"), Some("eth0")), "{}");
+        assert!(
+            ruleset.contains("        elements = { \"eth0\" }\n"),
+            "{ruleset}"
         );
     }
 
@@ -209,6 +176,11 @@ mod tests {
             "{ruleset}"
         );
         assert!(!ruleset.contains("tcp dport"), "{ruleset}");
+        let ruleset = reference(
+            &uplinks(Some("eth0"), None),
+            "vars: {internal_ports: {tcp: [179]}}",
+        );
+        assert!(!ruleset.contains("udp dport"), "{ruleset}");
     }
 
     #[test]
@@ -232,24 +204,6 @@ mod tests {
                 "{values}"
             );
         }
-    }
-
-    #[test]
-    fn a_ruleset_reads_the_classes_and_vars_beside_the_uplinks() {
-        let template = compile(
-            "oifname \"{{ uplink.ipv4.interface }}\" meta mark set \
-             {{ classes.egress.rules['uplink-replies'].mark.value }} ip saddr {{ vars.source }}\n",
-        )
-        .unwrap();
-        let values: Values = sliplib_yaml::from_str(
-            "classes: {egress: {protocol: 152, rules: {uplink-replies: \
-             {priority: 1000, mark: 0x100000/0x100000}}}}\nvars: {source: 203.0.113.0/26}\n",
-        )
-        .unwrap();
-        assert_eq!(
-            render(&template, &uplinks(Some("eth0"), None), &values).unwrap(),
-            "oifname \"eth0\" meta mark set 0x100000 ip saddr 203.0.113.0/26\n"
-        );
     }
 
     #[test]

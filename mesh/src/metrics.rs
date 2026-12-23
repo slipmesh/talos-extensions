@@ -207,7 +207,7 @@ mod tests {
     // of imitating base64.
     const PEER_A: &str = "peer-node-a";
     const PEER_B: &str = "peer-node-b";
-    const PRIVATE_KEY: &str = "private-key-must-never-be-emitted";
+    const PRIVATE_KEY: &str = "private-key";
     const NOW: u64 = 1_700_000_000;
 
     fn peer(public_key: &str, name: &str) -> PeerEntry {
@@ -359,6 +359,12 @@ mod tests {
             series(&out, "slipmesh_mesh_peer_tx_bytes_total{")
                 .iter()
                 .any(|l| l.ends_with(" 2048")),
+            "{out}"
+        );
+        assert!(
+            series(&out, "slipmesh_mesh_peer_last_handshake_seconds{")
+                .iter()
+                .any(|l| l.ends_with(&format!(" {}", NOW - 10))),
             "{out}"
         );
     }

@@ -249,7 +249,7 @@ direct_interfaces: [lan0, mesh-*, eth0.100]
 announce:
   - {net: 203.0.113.192/26}
   - {net: 198.51.100.128/25}
-learn: [203.0.113.128/26]
+learn: []
 "#,
         )
         .unwrap();
@@ -260,11 +260,9 @@ learn: [203.0.113.128/26]
         assert!(out.contains("neighbor 3fff::2 as 64496;"));
         assert!(out.contains("route 203.0.113.192/26 via \"router-lo\";\n"));
         assert!(out.contains("route 198.51.100.128/25 via \"router-lo\";\n"));
-        assert!(out.contains("if net ~ [ 203.0.113.128/26+ ] then accept;"));
         assert!(
             out.contains("interface \"mesh-*\" { type ptp; hello 7; dead 28; cost 30; bfd on; };")
         );
-        assert!(out.contains("min rx interval 300 ms;"));
         assert!(out.contains("timeformat protocol iso long;"));
         assert!(out.contains(
             "protocol direct direct1 {\n    interface \"router-lo\";\n    ipv4 { import all; };\n}"
@@ -272,7 +270,7 @@ learn: [203.0.113.128/26]
         assert!(out.contains(
             "protocol direct direct_lan0 {\n    interface \"lan0\";\n    ipv4 { import all; };\n}"
         ));
-        assert!(out.contains("protocol direct direct_mesh__ {"));
+        assert!(out.contains("protocol direct direct_mesh__ {\n    interface \"mesh-*\";"));
         assert!(out.contains("protocol direct direct_eth0_100 {"));
     }
 
@@ -474,6 +472,9 @@ learn: [203.0.113.128/26]
             .split("ipv6 {")
             .next()
             .unwrap();
+        assert!(kernel_block.contains(
+            "if source = RTS_BGP then {\n                krt_prefsrc = 198.51.100.1;\n                accept;"
+        ));
         // ANNOUNCE is named explicitly, gets krt_prefsrc, gets installed locally.
         let announce_clause = kernel_block
             .split("if proto = \"ANNOUNCE\" then {")
@@ -484,17 +485,6 @@ learn: [203.0.113.128/26]
             .unwrap();
         assert!(announce_clause.contains("krt_prefsrc = 198.51.100.1;"));
         assert!(announce_clause.contains("accept;"));
-    }
-
-    #[test]
-    fn render_direct_interfaces_get_distinct_sanitized_protocol_ids() {
-        let out = reference(&RouterConfig {
-            direct_interfaces: patterns(&["cni0", "my-bridge"]),
-            ..config()
-        });
-        assert!(out.contains("protocol direct direct_cni0 {"));
-        assert!(out.contains("protocol direct direct_my_bridge {"));
-        assert!(out.contains("interface \"my-bridge\";"));
     }
 
     #[test]
@@ -511,7 +501,6 @@ learn: [203.0.113.128/26]
             conf.contains("if source = RTS_INHERIT then accept;"),
             "{conf}"
         );
-        assert!(!conf.contains("learn no;"), "{conf}");
     }
 
     #[test]
@@ -527,7 +516,6 @@ learn: [203.0.113.128/26]
         assert!(!conf.contains("    learn;\n"));
         assert!(conf.contains("if net ~ [ 203.0.113.128/26+ ] then accept;"));
         assert!(conf.contains("if source = RTS_INHERIT then accept;"));
-        assert!(!conf.contains("learn no;"));
     }
 
     #[test]

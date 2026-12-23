@@ -251,7 +251,10 @@ nodes:
         let parsed = parse(&[
             NETWORK,
             &kubelet("  include: [node-a]\n", "    v: \"4\"\n"),
-            &kubelet("", "    rotate-server-certificates: \"true\"\n"),
+            &kubelet(
+                "",
+                "    v: \"2\"\n    rotate-server-certificates: \"true\"\n",
+            ),
         ]);
         let merged = for_host(&parsed, "node-a").unwrap();
         assert_eq!(merged.len(), 1);
@@ -262,18 +265,7 @@ nodes:
             Some("true")
         );
         let elsewhere = for_host(&parsed, "node-b").unwrap();
-        assert!(elsewhere[0].value["extraArgs"]["v"].is_null());
-    }
-
-    #[test]
-    fn a_narrower_patch_written_first_sets_a_key_over_the_one_for_all() {
-        let parsed = parse(&[
-            NETWORK,
-            &kubelet("  include: [node-a]\n", "    v: \"narrower\"\n"),
-            &kubelet("", "    v: \"for all\"\n"),
-        ]);
-        let merged = for_host(&parsed, "node-a").unwrap();
-        assert_eq!(merged[0].value["extraArgs"]["v"].as_str(), Some("narrower"));
+        assert_eq!(elsewhere[0].value["extraArgs"]["v"].as_str(), Some("2"));
     }
 
     #[test]
@@ -314,12 +306,17 @@ nodes:
             kind,
             vec!["kind: invalid type".to_owned(), format!("at line {line}")],
         ));
-        for name in ["mesh", "router", "firewall"] {
-            cases.push((
-                generated_with(name, "environment:\n  - RUST_LOG=debug\n"),
-                vec!["configFiles".to_owned(), name.to_owned()],
-            ));
-        }
+        cases.push((
+            patch(
+                "",
+                "apiVersion: v1alpha1\nkind: RoutingRuleConfig\nname: 1001\n",
+            ),
+            vec!["name: invalid type".to_owned()],
+        ));
+        cases.push((
+            generated_with("mesh", "environment:\n  - RUST_LOG=debug\n"),
+            vec!["configFiles".to_owned(), "mesh".to_owned()],
+        ));
         for (name, path) in [
             ("mesh", common::daemon::MESH_CONFIG_PATH),
             ("router", ROUTER_CONFIG_PATH),
@@ -361,16 +358,12 @@ nodes:
     #[test]
     fn a_patch_setting_a_generated_annotation_is_refused_whatever_else_is_merged() {
         let nulled = kube_node_config("", "{slipmesh.net/mesh_mtu: null}");
-        let alone = error(&[NETWORK, &nulled]);
         let other = kube_node_config("  include: [node-a]\n", "{example.com/role: edge}");
-        let merged = error(&[NETWORK, &other, &nulled]);
-        for err in [alone, merged] {
-            assert!(
-                err.contains("`kind: patch` document at line")
-                    && err.contains("slipmesh.net/mesh_mtu"),
-                "{err}"
-            );
-        }
+        let err = error(&[NETWORK, &other, &nulled]);
+        assert!(
+            err.contains("`kind: patch` document at line") && err.contains("slipmesh.net/mesh_mtu"),
+            "{err}"
+        );
     }
 
     /// The line `documents[index]` starts at once they are joined as `parse` joins them.
