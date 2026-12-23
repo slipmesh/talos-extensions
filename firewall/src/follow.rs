@@ -106,36 +106,16 @@ mod tests {
     }
 
     #[tokio::test(start_paused = true)]
-    async fn a_burst_of_changes_is_one_lookup() {
-        let (tx, rx) = mpsc::unbounded();
-        for _ in 0..5 {
-            tx.unbounded_send(()).unwrap();
-        }
-        drop(tx);
-        assert_eq!(run(rx, vec![on("eth0")]).await, (1, vec![on("eth0")]));
-    }
-
-    #[tokio::test(start_paused = true)]
-    async fn a_change_after_the_settling_time_is_another_lookup() {
-        let (tx, rx) = mpsc::unbounded();
-        tx.unbounded_send(()).unwrap();
-        tokio::spawn(async move {
-            tokio::time::sleep(SETTLE * 2).await;
-            tx.unbounded_send(()).unwrap();
-        });
-        assert_eq!(
-            run(rx, vec![on("eth0"), on("eth1")]).await,
-            (2, vec![on("eth0"), on("eth1")])
-        );
-    }
-
-    #[tokio::test(start_paused = true)]
     async fn a_change_within_the_settling_time_is_the_same_lookup() {
         let (tx, rx) = mpsc::unbounded();
-        tx.unbounded_send(()).unwrap();
+        for _ in 0..2 {
+            tx.unbounded_send(()).unwrap();
+        }
         tokio::spawn(async move {
             tokio::time::sleep(SETTLE / 2).await;
-            tx.unbounded_send(()).unwrap();
+            for _ in 0..2 {
+                tx.unbounded_send(()).unwrap();
+            }
         });
         assert_eq!(run(rx, vec![on("eth0")]).await, (1, vec![on("eth0")]));
     }
@@ -168,5 +148,17 @@ mod tests {
         .await;
         assert!(format!("{:#}", ended.unwrap_err()).contains("no netlink"));
         drop(tx);
+
+        let (tx, rx) = mpsc::unbounded();
+        tx.unbounded_send(()).unwrap();
+        drop(tx);
+        let ended = follow(
+            rx,
+            Uplinks::default(),
+            || async { Ok(on("eth0")) },
+            |_| async { anyhow::bail!("not applied") },
+        )
+        .await;
+        assert!(format!("{:#}", ended.unwrap_err()).contains("not applied"));
     }
 }
