@@ -5,6 +5,21 @@ All notable changes to this project will be documented in this file.
 This project adheres to [Keep a Changelog](https://keepachangelog.com/en/1.0.0/)
 and follows [Semantic Versioning](https://semver.org/).
 
+## [1.14.5+sm.6] - 2026-12-27
+
+### Build system 🛠️
+
+- Update rust crate rand to 0.10.5 (release-1.14) (#222)
+- Update rust crate hyper-util to 0.1.22 (release-1.14) (#226)
+- Update non-major (release-1.14) (patch) (#227)
+- Update rust crate serde to 1.0.230 (release-1.14) (#235)
+- Update rust crate netlink-packet-amneziawg to v0.2.1 (release-1.14) (#243)
+- Replace the yanked pin-project-lite 0.2.17 with 0.2.19 (#261)
+
+### CI/CD ⚙️
+
+- Require the version in the Release PR workflow (#259)
+
 ## [1.14.5+sm.5] - 2026-12-07
 
 ### Build system 🛠️
