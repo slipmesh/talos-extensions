@@ -196,8 +196,9 @@ still running 8 s later is killed, ahead of Talos's own SIGKILL at 10 s.
   iBGP, whoever installed it. This is how a node's pod subnet gets announced without naming the
   CNI's interface;
 - `announce` - static routes to redistribute;
-- `classes` and `vars` (optional) - the route classes of `slipmesh.yaml`, in its shape, and this
-  node's `vars`, given to the template in the shape below and read by nothing else.
+- `classes` and `vars` (optional) - the route classes of `slipmesh.yaml`, in its shape, and those of
+  this node's `vars` that the template reads, given to it in the shape below and read by nothing
+  else.
 
 See the doc comments of `sliplib_config::router::RouterConfig` for the full schema, with
 `metrics` from `common/src/daemon.rs`, `classes` and `vars` from `common/src/template.rs`, and the
@@ -433,8 +434,11 @@ node it reaches is not checked.
 
 The values are the route classes of the network and the `vars` that reach the node, laid by rank.
 `router.yaml` carries them as `classes` and `vars`, and the `firewall` document as
-`/etc/talos-extensions/firewall.yaml`, beside the template. Neither key is written when it is
-empty, so `firewall.yaml` holds `{}` when both are.
+`/etc/talos-extensions/firewall.yaml`, beside the template. Each `vars` holds only the keys its own
+daemon's template reads as `vars.<key>`, so a change to a value restarts no daemon that does not
+read it. A template that reads `vars` in another way, such as `vars['<key>']` or a loop over
+`vars`, gets all of them. Neither key is written when it is empty, so `firewall.yaml` holds `{}`
+when both are.
 
 The text in the files is the one in force, and a newer reference does not replace it. `template`
 prints the `template` document that gives every node of `talos` a daemon's reference template,
