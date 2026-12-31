@@ -36,8 +36,8 @@ sliplib-tool = { git = "https://github.com/slipmesh/sliplib", tag = "v0.45.0" }
 sliplib-yaml = { git = "https://github.com/slipmesh/sliplib", tag = "v0.45.0" }
 futures = "0.3.34"
 serde = { version = "1.0.230", features = ["derive"] }
-serde_json = "1.0.157"
-thiserror = "2.0.27"
+serde_json = "1.0.158"
+thiserror = "2.0.28"
 tempfile = "3.27.0"
 tokio = { version = "1.55.1" }
 tracing = "0.1.45"
