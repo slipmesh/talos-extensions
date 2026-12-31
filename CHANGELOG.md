@@ -5,6 +5,20 @@ All notable changes to this project will be documented in this file.
 This project adheres to [Keep a Changelog](https://keepachangelog.com/en/1.0.0/)
 and follows [Semantic Versioning](https://semver.org/).
 
+## [1.15.0+sm.2] - 2026-12-31
+
+### Build system 🛠️
+
+- Update non-major (release-1.15) (patch) (#264)
+
+### CI/CD ⚙️
+
+- Require the version in the Release PR workflow (#260)
+
+### Fixed 🐛
+
+- Give each daemon only the vars its template reads (#267)
+
 ## [1.15.0+sm.1] - 2026-12-23
 
 ### Build system 🛠️
