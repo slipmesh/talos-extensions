@@ -52,20 +52,23 @@ fn service_document(
         .context("serializing an ExtensionServiceConfig document")
 }
 
-/// Refuses a router template the node would fail on: one that does not compile, reads a variable
-/// the daemon does not supply, or fails to render this node's config and values.
-fn validate_router_template(template: &str, cfg: &RouterConfig, values: &Values) -> Result<()> {
+/// Those of `values` the router template reads. Refuses a template the node would fail on: one that
+/// does not compile, reads a variable the daemon does not supply, or fails to render this node's
+/// config and those values.
+fn router_values(template: &str, cfg: &RouterConfig, values: &Values) -> Result<Values> {
     let template = router::bird_conf::compile(template.to_owned())?;
-    router::bird_conf::render_config(&template, cfg, values)?;
-    Ok(())
+    let values = values.for_template(&template);
+    router::bird_conf::render_config(&template, cfg, &values)?;
+    Ok(values)
 }
 
-/// Refuses a firewall template that would fail on the node, rendered with each uplink in each of
-/// its states: none, as at boot; present; present with no address yet, as while IPv6 duplicate
-/// address detection runs. The text is not kept.
-fn validate_firewall_template(template: &str, values: &Values) -> Result<()> {
+/// Those of `values` the firewall template reads. Refuses a template that would fail on the node,
+/// rendered with them and each uplink in each of its states: none, as at boot; present; present
+/// with no address yet, as while IPv6 duplicate address detection runs. The text is not kept.
+fn firewall_values(template: &str, values: &Values) -> Result<Values> {
     use firewall::template::{Uplink, Uplinks};
     let template = firewall::template::compile(template.to_owned())?;
+    let values = values.for_template(&template);
     let states = |interface: &str, address: &str| {
         let uplink = |addresses: Vec<std::net::IpAddr>| {
             Some(Uplink {
@@ -85,10 +88,10 @@ fn validate_firewall_template(template: &str, values: &Values) -> Result<()> {
                 ipv4: ipv4.clone(),
                 ipv6,
             };
-            firewall::template::render(&template, &uplinks, values)?;
+            firewall::template::render(&template, &uplinks, &values)?;
         }
     }
-    Ok(())
+    Ok(values)
 }
 
 /// `router.yaml`: the daemon's config, then the values of its template.
@@ -118,13 +121,20 @@ fn publish_annotations(patches: Vec<HostDocument>, annotations: Mapping) -> Vec<
 /// The templates a node gets: of those that reach it, the last by rank for each daemon, or the
 /// daemon's reference where none does.
 struct Templates {
-    router: String,
-    firewall: String,
+    router: Checked,
+    firewall: Checked,
+}
+
+/// A template its daemon will not fail on, and the values of the node it reads.
+#[derive(Debug)]
+struct Checked {
+    content: String,
+    values: Values,
 }
 
 impl Templates {
     /// Refuses a template the node gets that its daemon would fail on. A router template is
-    /// rendered with `router`, the node's config, and each with `values`, the node's.
+    /// rendered with `router`, the node's config, and each with those of `values` it reads.
     fn of(files: &File, host: &str, router: &RouterConfig, values: &Values) -> Result<Self> {
         let mut router_template = None;
         let mut firewall_template = None;
@@ -138,21 +148,22 @@ impl Templates {
         }
         Ok(Self {
             router: checked(router_template, Service::Router, |content| {
-                validate_router_template(content, router, values)
+                router_values(content, router, values)
             })?,
             firewall: checked(firewall_template, Service::Firewall, |content| {
-                validate_firewall_template(content, values)
+                firewall_values(content, values)
             })?,
         })
     }
 }
 
-/// The `service` template a node gets, `last` or else the reference, once `check` accepts it.
+/// The `service` template a node gets, `last` or else the reference, once `check` accepts it and
+/// tells the values it reads.
 fn checked(
     last: Option<(&AimedDocument, String)>,
     service: Service,
-    check: impl FnOnce(&str) -> Result<()>,
-) -> Result<String> {
+    check: impl FnOnce(&str) -> Result<Values>,
+) -> Result<Checked> {
     let (named, content) = match last {
         Some((document, content)) => (
             format!("{}: the {service} template", document.aim()),
@@ -165,8 +176,8 @@ fn checked(
     };
     // Talos refuses a config file without content.
     anyhow::ensure!(!content.is_empty(), "{named} is empty");
-    check(&content).with_context(|| format!("{named} is invalid"))?;
-    Ok(content)
+    let values = check(&content).with_context(|| format!("{named} is invalid"))?;
+    Ok(Checked { content, values })
 }
 
 /// The patch file of `host`, a node of `talos`, as the text written to disk. A refusal names the
@@ -228,20 +239,20 @@ fn render_node(
                     ROUTER_CONFIG_PATH,
                     sliplib_yaml::to_string(&RouterFile {
                         daemon: &router_cfg,
-                        values: &values,
+                        values: &templates.router.values,
                     })?,
                 ),
-                file(Service::Router.mount_path(), templates.router),
+                file(Service::Router.mount_path(), templates.router.content),
             ],
             &mut patches,
         )?,
         service_document(
             Service::Firewall.name(),
             [
-                file(Service::Firewall.mount_path(), templates.firewall),
+                file(Service::Firewall.mount_path(), templates.firewall.content),
                 file(
                     firewall::template::CONFIG_PATH,
-                    sliplib_yaml::to_string(&values)?,
+                    sliplib_yaml::to_string(&templates.firewall.values)?,
                 ),
             ],
             &mut patches,
@@ -478,31 +489,37 @@ content: "table inet x {{}}"
             .map(|file| sliplib_yaml::from_str(file["content"].as_str().unwrap()).unwrap())
     }
 
-    const VARS: &str = "---\nslipmesh: {kind: vars}\nsource: 203.0.113.0/26\n\
-                        ---\nslipmesh: {kind: vars, include: [b]}\nsource: 203.0.113.64/26\n";
-
     #[test]
-    fn both_daemons_configs_carry_the_classes_and_the_vars_that_reach_the_node() {
-        let raw = format!("{}{VARS}", with_router_files(&[("", TEMPLATE)]));
-        let a = render_raw(&raw, "a").unwrap();
-        let classes: sliplib_yaml::Value = sliplib_yaml::from_str(
+    fn each_daemons_config_carries_the_classes_and_the_vars_of_the_node_its_own_template_reads() {
+        let raw = format!(
+            "{}---\nslipmesh: {{kind: vars}}\nsource: 203.0.113.0/26\ninternal_ports: {{tcp: \
+             [179]}}\n---\nslipmesh: {{kind: vars, include: [b]}}\nsource: 203.0.113.64/26\n",
+            with_router_files(&[("", "{{ vars.source }}\n")])
+        );
+        let read = |text: &str| sliplib_yaml::from_str::<sliplib_yaml::Value>(text).unwrap();
+        let classes = read(
             "egress:\n  protocol: 152\n  table: 152\n  rules:\n    uplink-replies: \
              {priority: 1000, mark: 0x100000/0x100000, lookup: main}\n    egress: {priority: 1001}\n",
-        )
-        .unwrap();
-        let source = |cidr: &str| {
-            sliplib_yaml::from_str::<sliplib_yaml::Value>(&format!("{{source: {cidr}}}")).unwrap()
-        };
-        for config in [
-            config_at(&a, "router", ROUTER_CONFIG_PATH).unwrap(),
-            config_at(&a, "firewall", firewall::template::CONFIG_PATH).unwrap(),
-        ] {
-            assert_eq!(config["classes"], classes, "{a}");
-            assert_eq!(config["vars"], source("203.0.113.0/26"), "{a}");
-        }
+        );
+        let a = render_raw(&raw, "a").unwrap();
         let b = render_raw(&raw, "b").unwrap();
-        let router = config_at(&b, "router", ROUTER_CONFIG_PATH).unwrap();
-        assert_eq!(router["vars"], source("203.0.113.64/26"), "{b}");
+        let firewall = firewall::template::CONFIG_PATH;
+        for (file, daemon, path, vars) in [
+            (&a, "router", ROUTER_CONFIG_PATH, "{source: 203.0.113.0/26}"),
+            // Its own firewall template reads none.
+            (&a, "firewall", firewall, "null"),
+            (
+                &b,
+                "router",
+                ROUTER_CONFIG_PATH,
+                "{source: 203.0.113.64/26}",
+            ),
+            (&b, "firewall", firewall, "{internal_ports: {tcp: [179]}}"),
+        ] {
+            let config = config_at(file, daemon, path).unwrap();
+            assert_eq!(config["classes"], classes, "{daemon}: {file}");
+            assert_eq!(config["vars"], read(vars), "{daemon}: {file}");
+        }
     }
 
     #[test]

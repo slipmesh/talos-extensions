@@ -10,8 +10,8 @@ use serde::{Deserialize, Serialize};
 use sliplib_config::Mark;
 use sliplib_config::v2::network::{Class, Lookup, Rule};
 use sliplib_config::v2::{ClassName, Map};
-use sliplib_yaml::Mapping;
-use std::collections::BTreeSet;
+use sliplib_yaml::{Mapping, Value};
+use std::collections::{BTreeSet, HashSet};
 use std::path::Path;
 
 const NAME: &str = "template";
@@ -80,6 +80,14 @@ impl Template {
             .collect()
     }
 
+    /// The variables the template reads, each with the attributes it takes of it: `vars.a.tcp`.
+    fn paths(&self) -> HashSet<String> {
+        self.env
+            .get_template(NAME)
+            .map(|t| t.undeclared_variables(true))
+            .unwrap_or_default()
+    }
+
     pub fn render(&self, context: impl Serialize) -> Result<String> {
         self.env
             .get_template(NAME)?
@@ -105,6 +113,28 @@ impl Values {
     /// From a daemon's config file, beside its other keys.
     pub fn read(path: &Path) -> Result<Self> {
         Ok(sliplib_yaml::read(path)?)
+    }
+
+    /// These, with only the `vars` that `template` names as `vars.<key>`, or with all of them where
+    /// it reads `vars` in any other way, which does not tell the key.
+    pub fn for_template(&self, template: &Template) -> Self {
+        let paths = template.paths();
+        let [_, vars] = VALUES;
+        let named = |key: &Value| {
+            paths.iter().any(|path| {
+                let mut names = path.split('.');
+                names.next() == Some(vars) && names.next() == key.as_str()
+            })
+        };
+        Self {
+            classes: self.classes.clone(),
+            vars: self
+                .vars
+                .iter()
+                .filter(|(key, _)| paths.contains(vars) || named(key))
+                .map(|(key, value)| (key.clone(), value.clone()))
+                .collect(),
+        }
     }
 
     /// As a template sees them, marks written out in hex.
@@ -261,6 +291,34 @@ mark {{ rule.mark.value }}/{{ rule.mark.mask }} {{ rule.mark.keep }} {{ rule.loo
         let values = Values::read(file.path()).unwrap();
         assert_eq!(values.classes["egress"].protocol, 152);
         assert_eq!(values.vars, sliplib_yaml::from_str("{a: 1}").unwrap());
+    }
+
+    #[test]
+    fn a_template_is_given_the_vars_it_names_and_all_of_them_where_it_takes_vars_whole() {
+        let values: Values = sliplib_yaml::from_str(
+            "classes: {egress: {protocol: 152}}\nvars: {a: {tcp: 1, udp: 2}, b: 3, a-key: 4}\n",
+        )
+        .unwrap();
+        for (source, vars) in [
+            ("{{ vars.a.tcp }}", "{a: {tcp: 1, udp: 2}}"),
+            (
+                "{% set a = vars.a %}{{ vars.b }}",
+                "{a: {tcp: 1, udp: 2}, b: 3}",
+            ),
+            ("{{ vars.c is defined }}", "{}"),
+            (
+                "{{ vars.b }}{{ vars['a-key'] }}",
+                "{a: {tcp: 1, udp: 2}, b: 3, a-key: 4}",
+            ),
+        ] {
+            let given = values.for_template(&Template::new(source, &VALUES).unwrap());
+            assert_eq!(
+                given.vars,
+                sliplib_yaml::from_str(vars).unwrap(),
+                "{source}"
+            );
+            assert_eq!(given.classes, values.classes, "{source}");
+        }
     }
 
     #[test]
