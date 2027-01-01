@@ -19,7 +19,7 @@ common = { path = "common" }
 router = { path = "router", default-features = false }
 firewall = { path = "firewall", default-features = false }
 
-anyhow = "1.0.105"
+anyhow = "1.0.106"
 clap = { version = "4.6.10", features = ["derive"] }
 # Templates read at runtime rather than compiled in: `builtins` for filters such as `join`,
 # `serde` to render from the daemons' own context structs.
@@ -37,7 +37,7 @@ sliplib-yaml = { git = "https://github.com/slipmesh/sliplib", tag = "v0.45.0" }
 futures = "0.3.34"
 serde = { version = "1.0.230", features = ["derive"] }
 serde_json = "1.0.158"
-thiserror = "2.0.28"
+thiserror = "2.0.30"
 tempfile = "3.27.0"
 tokio = { version = "1.55.1" }
 tracing = "0.1.45"
