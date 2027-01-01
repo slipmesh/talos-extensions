@@ -20,7 +20,7 @@ awg = { path = "awg", default-features = false }
 router = { path = "router", default-features = false }
 nftables = { path = "nftables", default-features = false }
 
-anyhow = "1.0.105"
+anyhow = "1.0.106"
 clap = { version = "4.6.10", features = ["derive"] }
 # Templates read at runtime rather than compiled in: `builtins` for filters such as `join`,
 # `serde` to render from the daemons' own context structs.
